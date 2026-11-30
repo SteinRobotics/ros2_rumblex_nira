@@ -2,7 +2,7 @@
 
 from robot_nira import torso_common
 
-SPACER_LENGTH_0_to_1 = 15.0
+SPACER_LENGTH_0_to_1 = 18.0
 SPACER_LENGTH_1_to_2 = 32.0
 SPACER_LENGTH_TOP = torso_common.SPACER_LENGTH_TOP
 # Deliberate raised seating of the removable opening cover.
