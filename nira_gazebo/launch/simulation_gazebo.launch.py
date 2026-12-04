@@ -129,7 +129,7 @@ def _launch_nodes():
         parameters=[{"joint_names": joint_names, "use_sim_time": True}],
     )
     pkg_brain = get_package_share_directory("nira_brain")
-    brain_config = os.path.join(pkg_brain, "config", "nira", "parameter.yaml")
+    brain_config = os.path.join(pkg_brain, "config", "parameter.yaml")
     brain_node = Node(
         package="nira_brain",
         name="node_brain",
@@ -142,7 +142,7 @@ def _launch_nodes():
                 "nira",
                 "anatomy.yaml",
             ),
-            os.path.join(pkg_brain, "config", "nira", "gait.yaml"),
+            os.path.join(pkg_brain, "config", "gait.yaml"),
             brain_config,
             {"use_sim_time": True},
         ],

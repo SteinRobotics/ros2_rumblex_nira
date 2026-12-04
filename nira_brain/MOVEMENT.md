@@ -102,7 +102,7 @@ toe positions remain in the command frame. Omitted legs retain their toe targets
 ## Configuration and telemetry
 
 Both nodes load anatomy from `nira_description/config/nira/anatomy.yaml`.
-Brain loads gait settings from `nira_brain/config/nira/gait.yaml`; movement
+Brain loads gait settings from `nira_brain/config/gait.yaml`; movement
 loads its servo description. Nira uses its own configuration.
 
 The coordinator requires `max_velocity_linear`, `max_velocity_rotation`,

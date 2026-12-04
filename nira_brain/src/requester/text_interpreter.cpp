@@ -7,10 +7,10 @@
 #include <unicode/normalizer2.h>
 #include <unicode/uchar.h>
 #include <unicode/unistr.h>
+#include <yaml-cpp/yaml.h>
 
 #include <algorithm>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <stdexcept>
 
 namespace brain {
@@ -42,6 +42,15 @@ std::vector<std::string> tokenize(std::string_view text) {
     return tokens;
 }
 
+bool isStringAlias(const YAML::Node& entry) {
+    if (!entry.IsScalar()) return false;
+    if (entry.Tag() != "?") return entry.Tag() == "!" || entry.Tag() == "tag:yaml.org,2002:str";
+    // Quoted numbers and booleans are text. Plain numeric and boolean values are configuration errors.
+    double number;
+    bool boolean;
+    return !YAML::convert<double>::decode(entry, number) && !YAML::convert<bool>::decode(entry, boolean);
+}
+
 struct Direction {
     int forward = 0;
     int left = 0;
@@ -59,26 +68,29 @@ Direction directionOf(std::string_view word) {
 }  // namespace
 
 CTextInterpreter::CTextInterpreter(std::istream& configuration) {
-    const auto data = nlohmann::json::parse(configuration);
-    if (!data.is_object() || data.empty()) throw std::invalid_argument("expected a nonempty command object");
+    const auto data = YAML::Load(configuration);
+    if (!data.IsMap() || data.size() == 0) throw std::invalid_argument("expected a nonempty command mapping");
     const auto addPattern = [this](const std::string& command, const std::string& path,
-                                   const nlohmann::json& groups) {
-        if (!groups.is_object() || groups.empty())
-            throw std::invalid_argument(path + " requires a nonempty object of word groups");
+                                   const YAML::Node& groups) {
+        if (!groups.IsMap() || groups.size() == 0)
+            throw std::invalid_argument(path + " requires a nonempty mapping of word groups");
         Rule rule{.command = command, .required = {}, .exact = {}};
-        for (const auto& [name, entries] : groups.items()) {
+        for (const auto& group : groups) {
+            if (!group.first.IsScalar()) throw std::invalid_argument(path + " requires named word groups");
+            const auto& name = group.first.Scalar();
+            const auto& entries = group.second;
             const auto context = path + "." + name;
-            if (name.empty() || !entries.is_array() || entries.empty())
-                throw std::invalid_argument(context + " must be a nonempty array of aliases");
+            if (name.empty() || !entries.IsSequence() || entries.size() == 0)
+                throw std::invalid_argument(context + " must be a nonempty sequence of aliases");
             auto& aliases = name == "exact" ? rule.exact : rule.required.emplace_back();
             for (const auto& entry : entries) {
-                if (!entry.is_string()) throw std::invalid_argument(context + " requires string aliases");
-                auto tokens = tokenize(entry.get_ref<const std::string&>());
+                if (!isStringAlias(entry)) throw std::invalid_argument(context + " requires string aliases");
+                auto tokens = tokenize(entry.Scalar());
                 if (tokens.empty()) throw std::invalid_argument(context + " contains an empty alias");
                 if (name == "direction") {
                     const auto direction = directionOf(tokens.front());
                     if (tokens.size() != 1 || (!direction.forward && !direction.left))
-                        throw std::invalid_argument(context + " has unknown direction: " + entry.dump());
+                        throw std::invalid_argument(context + " has unknown direction: " + entry.Scalar());
                     rule.directional = true;
                 }
                 aliases.push_back(std::move(tokens));
@@ -87,10 +99,15 @@ CTextInterpreter::CTextInterpreter(std::istream& configuration) {
         rules_.push_back(std::move(rule));
     };
 
-    for (const auto& [command, patterns] : data.items()) {
+    for (const auto& item : data) {
+        if (!item.first.IsScalar()) throw std::invalid_argument("expected a named command");
+        const auto& command = item.first.Scalar();
+        const auto& patterns = item.second;
         if (command.empty()) throw std::invalid_argument("expected a named command");
-        if (patterns.contains("de") || patterns.contains("en")) {
-            for (const auto& [language, groups] : patterns.items()) {
+        if (patterns.IsMap() && (patterns["de"] || patterns["en"])) {
+            for (const auto& localized : patterns) {
+                const auto& language = localized.first.Scalar();
+                const auto& groups = localized.second;
                 if (language != "de" && language != "en")
                     throw std::invalid_argument(command + ": unexpected language " + language);
                 addPattern(command, command + "." + language, groups);

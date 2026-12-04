@@ -1,0 +1,15 @@
+name: inspect_left
+trigger: {voice: commandInspectLeft}
+actions:
+  - movement:
+      name: SINGLE_POSE
+      duration_s: 0.8
+      interpolation: sin_squared
+      save_pose: true
+      pose_delta: {head_rotation: {yaw: 20}}
+  - observe: left_scan
+  - movement:
+      name: SINGLE_POSE
+      duration_s: 1
+      interpolation: sin_squared
+      restore_pose: true

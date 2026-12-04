@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_path.hpp>
 #include <fstream>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <thread>
 #include <tuple>
@@ -44,6 +44,10 @@ class CoordinatorTestAccess {
    public:
     static void submit(CCoordinator& coordinator, MovementRequest::Type type, double seconds) {
         coordinator.submitRequestMove({.type = type, .duration = seconds * s});
+    }
+    static void ageHealthReadings(CCoordinator& coordinator) {
+        coordinator.battery_voltage_->received -= std::chrono::seconds(11);
+        coordinator.servo_temperature_->received -= std::chrono::seconds(11);
     }
     static bool locked(const CCoordinator& coordinator) {
         return coordinator.movement_deadline_.has_value();
@@ -401,25 +405,60 @@ TEST_F(CoordinatorTest, VoiceSensorRequestsReachDriverServices) {
     }
 }
 
+TEST_F(CoordinatorTest, TalkInEitherLanguageQueuesASpokenGreeting) {
+    create();
+    for (const auto phrase : {"say a word", "sag ein Wort"}) {
+        const auto count = ActionPlannerTestAccess::normalCount(*planner_);
+        ASSERT_EQ(coordinator_->speechRecognized(phrase), CCoordinator::VoiceDispatch::Submitted);
+        ASSERT_EQ(ActionPlannerTestAccess::normalCount(*planner_), count + 1);
+        const auto& group = ActionPlannerTestAccess::latestNormalRequest(*planner_);
+        ASSERT_EQ(group.size(), 1u);
+        const auto speech = std::dynamic_pointer_cast<RequestTalking>(group.front());
+        ASSERT_TRUE(speech);
+        EXPECT_EQ(speech->text, "Hallo!");
+    }
+}
+
+TEST_F(CoordinatorTest, HealthReportsEachAvailableReading) {
+    create();
+    const auto report = [&]() {
+        EXPECT_EQ(coordinator_->speechRecognized("wie geht's dir"), CCoordinator::VoiceDispatch::Submitted);
+        return std::dynamic_pointer_cast<RequestTalking>(
+                   ActionPlannerTestAccess::latestNormalRequest(*planner_).front())
+            ->text;
+    };
+    EXPECT_EQ(report(), "Ich warte auf die Batteriespannung. Ich warte auf die Servotemperatur.");
+    coordinator_->supplyVoltageReceived(12.4f);
+    EXPECT_EQ(report(), "Die Batteriespannung beträgt 12.4 Volt. Ich warte auf die Servotemperatur.");
+    nira_interfaces::msg::ServoStatus servo;
+    servo.max_temperature = 32;
+    servo.servo_max_temperature = "head";
+    servo.max_voltage = 11.1;
+    coordinator_->servoStatusReceived(servo);
+    EXPECT_EQ(report(), "Die Batteriespannung beträgt 12.4 Volt. Der wärmste Servo hat 32 Grad.");
+    CoordinatorTestAccess::ageHealthReadings(*coordinator_);
+    EXPECT_EQ(report(), "Ich warte auf die Batteriespannung. Ich warte auf die Servotemperatur.");
+}
+
 TEST_F(CoordinatorTest, EveryConfiguredCommandHasAKnownDispatchOutcome) {
     create();
-    std::ifstream file(ament_index_cpp::get_package_share_path("nira_brain") /
-                       "config/nira/interpretation.json");
-    const auto rules = nlohmann::json::parse(file);
+    std::ifstream file(ament_index_cpp::get_package_share_path("nira_brain") / "config/interpretation.yaml");
+    const auto rules = YAML::Load(file);
     using Dispatch = CCoordinator::VoiceDispatch;
-    for (const auto& [command, languages] : rules.items()) {
+    for (const auto& rule : rules) {
+        const auto& command = rule.first.Scalar();
+        const auto& languages = rule.second;
         auto expected = Dispatch::Submitted;
-        if (command == "talk") expected = Dispatch::Unsupported;
         if (command == "commandCameraOn" || command == "commandCameraOff" || command == "commandLidarOn" ||
             command == "commandLidarOff")
             expected = Dispatch::Unavailable;
         for (const auto language : {"de", "en"}) {
-            const auto& groups = languages.at(language);
+            const auto& groups = languages[language];
             std::string phrase;
-            for (const auto& [name, aliases] : groups.items()) {
-                if (name != "exact") phrase += " " + aliases.front().get<std::string>();
+            for (const auto& group : groups) {
+                if (group.first.Scalar() != "exact") phrase += " " + group.second[0].as<std::string>();
             }
-            if (phrase.empty()) phrase = groups.at("exact").front().get<std::string>();
+            if (phrase.empty()) phrase = groups["exact"][0].as<std::string>();
             EXPECT_EQ(coordinator_->speechRecognized(phrase), expected) << command << " " << phrase;
         }
     }

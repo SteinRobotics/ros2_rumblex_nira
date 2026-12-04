@@ -15,7 +15,7 @@ class BrainConfigurationTest : public ::testing::TestWithParam<std::string> {
 };
 TEST_P(BrainConfigurationTest, LoadsRobotAnatomyAndGaits) {
     const auto root = std::filesystem::path(NIRA_SOURCE_DIR);
-    const auto brain = root / "nira_brain" / "config" / GetParam();
+    const auto brain = root / "nira_brain" / "config";
     rclcpp::NodeOptions options;
     options.arguments({"--ros-args", "--params-file", (brain / "parameter.yaml").string(), "--params-file",
                        (brain / "gait.yaml").string(), "--params-file",

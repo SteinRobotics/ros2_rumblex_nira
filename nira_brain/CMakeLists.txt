@@ -25,7 +25,6 @@ find_package(nira_interfaces REQUIRED)
 find_package(nira_utils REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(yaml-cpp REQUIRED)
-find_package(nlohmann_json REQUIRED) # nlohmann_json -> sudo apt install nlohmann-json3-dev
 
 ## set sources
 set(SOURCES
@@ -76,7 +75,6 @@ target_link_libraries(nira_brain_lib PUBLIC
   ament_index_cpp::ament_index_cpp
   ${nira_interfaces_TARGETS}
   ${nira_utils_TARGETS}
-  nlohmann_json::nlohmann_json
   yaml-cpp::yaml-cpp
   ${std_srvs_TARGETS}
   PRIVATE ICU::uc
@@ -95,7 +93,6 @@ target_link_libraries(node_brain PRIVATE
   ${geometry_msgs_TARGETS}
   ament_index_cpp::ament_index_cpp
   ${nira_interfaces_TARGETS}
-  nlohmann_json::nlohmann_json
 )
 target_include_directories(node_brain PRIVATE include)
 
@@ -199,7 +196,7 @@ if(BUILD_TESTING)
   )
   if(TARGET test_text_interpreter)
     target_include_directories(test_text_interpreter PRIVATE include)
-    target_link_libraries(test_text_interpreter nira_brain_lib rclcpp::rclcpp ament_index_cpp::ament_index_cpp ${nira_interfaces_TARGETS} nlohmann_json::nlohmann_json)
+    target_link_libraries(test_text_interpreter nira_brain_lib rclcpp::rclcpp ament_index_cpp::ament_index_cpp ${nira_interfaces_TARGETS} yaml-cpp::yaml-cpp)
   endif()
 
   ament_add_gtest(test_error_management

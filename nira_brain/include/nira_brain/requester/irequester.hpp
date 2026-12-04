@@ -8,8 +8,8 @@
 
 #include "geometry_msgs/msg/twist.hpp"
 #include "movement_request.hpp"
-#include "rclcpp/rclcpp.hpp"
 #include "nira_interfaces/msg/pose.hpp"
+#include "rclcpp/rclcpp.hpp"
 
 namespace brain {
 
@@ -40,6 +40,13 @@ struct RequestSystem : RequestBase {
 struct RequestTalking : RequestBase {
     std::string text;
     std::string language = "de";
+};
+
+struct RequestObservation : RequestBase {
+    enum class Kind { LeftScan, Snapshot };
+    explicit RequestObservation(Kind value) : kind(value) {
+    }
+    Kind kind;
 };
 
 struct RequestChat : RequestBase {

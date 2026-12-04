@@ -559,6 +559,7 @@ actions:
 
 TEST_F(SequenceFilesTest, RejectsBrokenIncludesWithoutReplacingCatalog) {
     ASSERT_TRUE(parser_.parseDirectory(NIRA_SEQUENCES_DIRECTORY));
+    const auto catalogSize = parser_.getSequences().size();
     write("sequence.yaml", "name: broken\nactions: [{include: snippet.yaml}]\n");
     const auto file = (directory_ / "sequence.yaml").string();
     EXPECT_FALSE(parser_.parseFile(file));
@@ -567,7 +568,7 @@ TEST_F(SequenceFilesTest, RejectsBrokenIncludesWithoutReplacingCatalog) {
           "actions: [", "name: invalid", "actions: [{include: [], say: mixed}]"}) {
         write("snippet.yaml", snippet);
         EXPECT_FALSE(parser_.parseFile(file)) << snippet;
-        EXPECT_EQ(parser_.getSequences().size(), 29u);
+        EXPECT_EQ(parser_.getSequences().size(), catalogSize);
         EXPECT_TRUE(parser_.getSequenceForVoiceRequest("commandStandup"));
     }
 }
@@ -591,7 +592,7 @@ TEST_F(SequenceParserTest, RejectsIncludesWithoutSourceFile) {
 
 TEST_F(SequenceParserTest, LoadsCatalogAndResolvesTriggers) {
     ASSERT_TRUE(parser_.parseDirectory(NIRA_SEQUENCES_DIRECTORY));
-    EXPECT_EQ(parser_.getSequences().size(), 29u);
+    EXPECT_EQ(parser_.getSequences().size(), 34u);
     EXPECT_FALSE(parser_.getSequence("missing"));
     EXPECT_FALSE(parser_.getSequenceForVoiceRequest("missing"));
     nira_interfaces::msg::JoystickRequest joystick;
@@ -913,12 +914,13 @@ sequences:
 
 TEST_F(SequenceParserTest, InvalidActionsRetainPreviousCatalog) {
     ASSERT_TRUE(parser_.parseDirectory(NIRA_SEQUENCES_DIRECTORY));
+    const auto catalogSize = parser_.getSequences().size();
     for (const auto* text :
          {"name: invalid\nactions: [{UnknownRequest: ignored, say: hello}]",
           "sequences: [{name: valid, actions: [{say: hi}]}, {name: invalid, actions: []}]",
           "name: invalid\nactions: [{movement: {name: SINGLE_POSE, duration_s: invalid}, say: hello}]"}) {
         EXPECT_FALSE(parser_.parseString(text));
-        EXPECT_EQ(parser_.getSequences().size(), 29u);
+        EXPECT_EQ(parser_.getSequences().size(), catalogSize);
     }
 }
 TEST_F(SequenceParserTest, BodyPoseUsesOneRequestAndPreservesComponentPresence) {

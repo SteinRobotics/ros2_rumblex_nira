@@ -55,7 +55,7 @@ ros2 run tf2_ros tf2_echo base_link imu_link
 ```
 
 Configure IMU freshness, correction gain, deadband, angle and rate limits under
-`level_torso` in `nira_brain/config/nira/gait.yaml`. The defaults cap corrections
+`level_torso` in `nira_brain/config/gait.yaml`. The defaults cap corrections
 at 8 degrees and 2 degrees per second. Missing or stale observations release the
 affected correction. Fresh data resumes the feature while its switch is on.
 

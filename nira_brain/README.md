@@ -3,6 +3,16 @@
 - requests navigation goals
 - contains system checks
 
+## Voice commands
+
+The brain loads [the interpretation catalog](config/interpretation.yaml) at startup.
+Each command ID has German (`de`) and English (`en`) patterns. A pattern matches
+when the utterance contains an alias from every required group. Multiword aliases
+match contiguous words. An `exact` alias can also match the whole utterance.
+Use the command ID as a sequence’s `trigger.voice` or handle it in the coordinator.
+If you add a new direction word, also map it to a movement axis in `directionOf`.
+Restart the brain after editing the installed catalog.
+
 ## Physical quantities
 
 Brain uses the shared mp-units types from `nira_utils/units.hpp` for lengths,
@@ -50,5 +60,23 @@ During move gaits, Follow Face replaces the gait’s side-to-side head scan with
 tracking yaw. The scan resumes when Follow Face is switched off.
 Switching a feature off or losing its input slews its correction back to zero.
 
-Face tracking settings live in `config/nira/parameter.yaml` and leveling settings
-in `config/nira/gait.yaml`. See [controller and hardware commands](../COMMANDS.md).
+Face tracking settings live in `config/parameter.yaml` and leveling settings
+in `config/gait.yaml`. See [controller and hardware commands](../COMMANDS.md).
+
+### Social and sensing commands
+
+| English | German | Response |
+|---|---|---|
+| Give me a wave | Wink mir mal | Runs the leg wave. |
+| Strike a pose | Posier mal | Turns the head and tilts the torso, holds for two seconds, then restores the entry pose. |
+| Can you hear me? | Hörst du mich? | Nods and says “Laut und klar!” |
+| What’s on your left? | Was ist links von dir? | Turns the head left and reports the nearest obstacle within 60 cm, clearance, or missing scan data. |
+| Take a bow | Verbeug dich | Bows with planted feet, pauses, and returns to the entry pose. |
+| Say cheese | Mach ein Foto | Holds the current pose, counts down, requests a fresh photo, and announces the result. |
+| How are you? | Wie geht’s dir? | Reports battery voltage and maximum servo temperature received within the past ten seconds. |
+
+The side check uses the mounted lidar’s 60–120° sector on the `scan` topic.
+A reading within 60 cm is enough to report an obstacle. A clearance report needs
+a valid range or an out-of-range return in each ten-degree band and a scan at most one second old.
+The sequence actions `observe: left_scan` and `observe: snapshot` each occupy
+their own action group so the planner can wait for the spoken result.

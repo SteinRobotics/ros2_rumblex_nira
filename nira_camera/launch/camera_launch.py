@@ -73,6 +73,7 @@ def generate_launch_description():
                 default_value="",
                 description="Calibration URL override; empty retains camera YAML value",
             ),
+            Node(package="nira_camera", executable="snapshot.py", name="camera_snapshot"),
             OpaqueFunction(function=_launch_camera),
         ]
     )

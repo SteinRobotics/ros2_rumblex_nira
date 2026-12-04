@@ -1,0 +1,15 @@
+name: hear_me
+trigger: {voice: commandHearMe}
+actions:
+  - say: Laut und klar!
+    movement:
+      name: SINGLE_POSE
+      duration_s: 0.5
+      interpolation: sin_squared
+      save_pose: true
+      pose_delta: {head_rotation: {pitch: 5}}
+  - movement:
+      name: SINGLE_POSE
+      duration_s: 1
+      interpolation: sin_squared
+      restore_pose: true

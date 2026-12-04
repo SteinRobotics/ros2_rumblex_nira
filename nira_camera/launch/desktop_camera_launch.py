@@ -40,6 +40,7 @@ def generate_launch_description():
                     ]
                 ),
             ),
+            Node(package="nira_camera", executable="snapshot.py", name="camera_snapshot"),
             OpaqueFunction(function=_camera),
         ]
     )

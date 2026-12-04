@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 
 This repository contains only Nira. ROS packages use the `nira_` prefix.
-Keep package-owned parameters under `config/nira/`; launch files target this robot directly.
+Keep package-owned parameters under `config/nira/` except for `nira_brain`, which uses `config/`. Launch files target this robot directly.
 Core code, hardware drivers, simulation, CAD, documentation and tests are maintained independently.
 
 ## Build, Test, and Development Commands

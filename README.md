@@ -37,7 +37,7 @@ See [sensors](SENSORS.md), [bill of materials](BOM_NIRA.md), and
 All owned packages and custom message types use the `nira_` prefix.
 
 Launch files target Nira directly and have no `robot` selection argument.
-Package-owned settings remain in `config/nira/`. Private speech models and credentials
+Package-owned settings remain in `config/nira/` except for `nira_brain`, which uses `config/`. Private speech models and credentials
 are not committed; supply `nira_communication/models/nira.onnx` locally.
 
 The workspace has its own [Python dependency manifest](requirements/README.md);

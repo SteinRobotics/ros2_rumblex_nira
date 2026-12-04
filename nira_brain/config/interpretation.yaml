@@ -1,0 +1,309 @@
+commandLookLeft:
+  de:
+    doing: ["sieh", "sehe", "schau", "schaue"]
+    direction: ["links"]
+  en:
+    doing: ["look"]
+    direction: ["left"]
+
+commandLookRight:
+  de:
+    doing: ["sieh", "sehe", "schau", "schaue"]
+    direction: ["rechts"]
+  en:
+    doing: ["look"]
+    direction: ["right"]
+
+commandWatch:
+  de:
+    doing: ["sieh", "schau", "schaue", "sehe", "seh"]
+    pronoun: ["dich"]
+    preposition: ["um"]
+  en:
+    doing: ["look around"]
+
+commandDanceHotDogsForBreakfast:
+  de:
+    doing: ["tanz", "tanze"]
+    noun: ["hot dogs for breakfast", "hot dogs"]
+  en:
+    doing: ["dance"]
+    noun: ["hot dogs for breakfast", "hot dogs"]
+
+commandDanceExcessParty:
+  de:
+    doing: ["tanz", "tanze"]
+    noun: ["excess party", "excess partie"]
+  en:
+    doing: ["dance"]
+    noun: ["excess party"]
+
+commandDanceDancingStreet:
+  de:
+    doing: ["tanz", "tanze"]
+    noun: ["dancing street"]
+  en:
+    doing: ["dance"]
+    noun: ["dancing street"]
+
+commandDance:
+  de:
+    doing: ["tanz", "tanze"]
+    noun: ["standard", "standardtanz"]
+  en:
+    doing: ["dance"]
+    noun: ["standard", "default"]
+    exact: ["dance"]
+
+commandRun:
+  de:
+    doing: ["renn", "renne", "flitz", "flitze"]
+    direction: ["vorn", "vorne", "hinten", "links", "rechts"]
+  en:
+    doing: ["run"]
+    direction: ["forward", "forwards", "back", "backward", "backwards", "left", "right"]
+
+commandMove:
+  de:
+    doing: ["fahr", "fahre", "beweg", "bewege", "lauf", "laufe", "geh", "gehe"]
+    direction: ["vorn", "vorne", "hinten", "links", "rechts"]
+  en:
+    doing: ["walk", "move", "go"]
+    direction: ["forward", "forwards", "back", "backward", "backwards", "left", "right"]
+
+commandTurn:
+  de:
+    doing: ["dreh", "drehe"]
+    direction: ["links", "rechts"]
+  en:
+    doing: ["turn", "rotate"]
+    direction: ["left", "right"]
+
+commandWalkDemo:
+  de:
+    doing: ["test", "teste"]
+    noun: ["gang"]
+  en:
+    doing: ["test", "demo"]
+    noun: ["gait", "walking"]
+
+commandStopMove:
+  de:
+    exact: ["stopp"]
+    doing: ["halt", "halte", "stop", "stopp", "stoppe"]
+    noun: ["bewegung"]
+  en:
+    exact: ["stop", "please stop", "stop please"]
+    doing: ["stop"]
+    noun: ["moving", "walking", "running", "movement"]
+
+commandStandup:
+  de:
+    doing: ["steh", "stehe"]
+    preposition: ["auf"]
+  en:
+    doing: ["stand up"]
+
+commandLaydown:
+  de:
+    doing: ["leg", "lege", "setz"]
+    pronoun: ["dich"]
+    preposition: ["hin"]
+  en:
+    doing: ["lie down", "lay down"]
+
+commandHighFive:
+  de:
+    doing: ["gib"]
+    pronoun: ["mir"]
+    noun: ["five"]
+  en:
+    doing: ["high five"]
+
+commandBodyRoll:
+  de:
+    doing: ["roll", "rolle"]
+    noun: ["rumpf"]
+  en:
+    doing: ["roll"]
+    noun: ["body", "torso"]
+
+commandLegWave:
+  de:
+    exact: ["wink mir mal", "wink mir", "winke mir"]
+    doing: ["bein", "beine"]
+    noun: ["welle"]
+  en:
+    exact: ["give me a wave", "wave at me"]
+    doing: ["wave"]
+    noun: ["leg", "legs"]
+
+commandBite:
+  de:
+    doing: ["beiß", "beiße", "beiss", "beisse"]
+  en:
+    doing: ["bite"]
+
+commandStomp:
+  de:
+    doing: ["stampf", "stampfe"]
+  en:
+    doing: ["stomp"]
+
+commandClap:
+  de:
+    doing: ["klatsch", "klatsche"]
+  en:
+    doing: ["clap"]
+
+commandCalibrate:
+  de:
+    doing: ["kalibrier", "kalibriere"]
+  en:
+    doing: ["calibrate"]
+
+commandNeutral:
+  de:
+    doing: ["geh", "gehe"]
+    noun: ["neutral", "neutralposition", "grundstellung", "ausgangsposition"]
+  en:
+    doing: ["return", "go", "move"]
+    noun: ["neutral", "starting position"]
+
+commandTestBody:
+  de:
+    doing: ["test", "teste"]
+    bodyPart: ["body", "rumpf"]
+  en:
+    doing: ["test"]
+    bodyPart: ["body", "torso"]
+
+commandTestLegs:
+  de:
+    doing: ["test", "teste"]
+    bodyPart: ["bein", "beine"]
+  en:
+    doing: ["test"]
+    bodyPart: ["leg", "legs"]
+
+tellMeSupplyVoltage:
+  de:
+    doing: ["sag", "ist"]
+    noun: ["batterie", "spannung"]
+    bodyPart: ["versorgung"]
+  en:
+    doing: ["tell", "what", "read", "report"]
+    noun: ["voltage"]
+    bodyPart: ["supply", "battery"]
+
+tellMeServoVoltage:
+  de:
+    doing: ["sag", "ist"]
+    noun: ["batterie", "spannung"]
+    bodyPart: ["servo"]
+  en:
+    doing: ["tell", "what", "read", "report"]
+    noun: ["voltage"]
+    bodyPart: ["servo", "servos"]
+
+tellMeServoTemperature:
+  de:
+    doing: ["sag", "ist"]
+    noun: ["temperatur", "warm"]
+    bodyPart: ["servo"]
+  en:
+    doing: ["tell", "what", "read", "report", "how"]
+    noun: ["temperature", "warm", "hot"]
+    bodyPart: ["servo", "servos"]
+
+musicOn:
+  de:
+    doing: ["spiel", "spiele", "sing", "singe"]
+    noun: ["musik", "lied"]
+  en:
+    doing: ["play", "start"]
+    noun: ["music", "song"]
+
+musicOff:
+  de:
+    doing: ["stop", "stopp", "stoppe", "halt"]
+    noun: ["musik", "lied"]
+  en:
+    doing: ["stop"]
+    noun: ["music", "song"]
+
+talk:
+  de:
+    doing: ["sag", "sage", "sprich"]
+    noun: ["wort"]
+  en:
+    doing: ["say", "speak"]
+    noun: ["word"]
+
+commandLidarOn:
+  de:
+    doing: ["aktivier", "aktiviere"]
+    noun: ["lidar", "laserscanner"]
+  en:
+    doing: ["enable", "activate", "turn on", "switch on", "turn lidar on", "turn the lidar on", "switch lidar on", "switch the lidar on"]
+    noun: ["lidar"]
+
+commandLidarOff:
+  de:
+    doing: ["deaktivier", "deaktiviere"]
+    noun: ["lidar", "laserscanner"]
+  en:
+    doing: ["disable", "deactivate", "turn off", "switch off", "turn lidar off", "turn the lidar off", "switch lidar off", "switch the lidar off"]
+    noun: ["lidar"]
+
+commandCameraOn:
+  de:
+    doing: ["aktivier", "aktiviere"]
+    noun: ["kamera", "camera"]
+  en:
+    doing: ["enable", "activate", "turn on", "switch on", "turn camera on", "turn the camera on", "switch camera on", "switch the camera on"]
+    noun: ["camera"]
+
+commandCameraOff:
+  de:
+    doing: ["deaktivier", "deaktiviere"]
+    noun: ["kamera", "camera"]
+  en:
+    doing: ["disable", "deactivate", "turn off", "switch off", "turn camera off", "turn the camera off", "switch camera off", "switch the camera off"]
+    noun: ["camera"]
+
+commandPose:
+  de:
+    exact: ["posier mal", "posiere mal"]
+  en:
+    exact: ["strike a pose"]
+
+commandHearMe:
+  de:
+    exact: ["hörst du mich"]
+  en:
+    exact: ["can you hear me"]
+
+commandInspectLeft:
+  de:
+    exact: ["was ist links von dir", "was ist auf deiner linken seite"]
+  en:
+    exact: ["what’s on your left", "what is on your left"]
+
+commandBow:
+  de:
+    exact: ["verbeug dich", "verbeuge dich"]
+  en:
+    exact: ["take a bow"]
+
+commandPhoto:
+  de:
+    exact: ["mach ein foto", "mach ein bild"]
+  en:
+    exact: ["say cheese", "take a photo", "take a picture"]
+
+commandHealth:
+  de:
+    exact: ["wie geht es dir", "wie geht’s dir", "wie gehts dir"]
+  en:
+    exact: ["how are you"]

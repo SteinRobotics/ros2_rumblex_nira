@@ -78,6 +78,15 @@ nira_interfaces::msg::BodyPose parseBodyPose(const YAML::Node& value) {
 }
 }  // namespace
 std::vector<std::shared_ptr<RequestBase>> ActionDecoder::parseActionGroup(const YAML::Node& action) {
+    if (const auto observation = action["observe"]) {
+        if (action.size() != 1 || !observation.IsScalar())
+            throw std::runtime_error("observe requires its own action group and a sensor name");
+        using Kind = RequestObservation::Kind;
+        const auto name = observation.Scalar();
+        if (name == "left_scan") return {std::make_shared<RequestObservation>(Kind::LeftScan)};
+        if (name == "snapshot") return {std::make_shared<RequestObservation>(Kind::Snapshot)};
+        throw std::runtime_error("Unknown observation: " + name);
+    }
     static const std::map<std::string, std::string> actionTypes = {
         {"say", "RequestTalking"},         {"chat", "RequestChat"},     {"music", "RequestMusic"},
         {"listening", "RequestListening"}, {"system", "RequestSystem"}, {"movement", "RequestMovementType"},

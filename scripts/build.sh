@@ -29,6 +29,7 @@ done
 selection=()
 if (( ${#packages[@]} )); then selection=(--packages-up-to "${packages[@]}"); fi
 source "$repo/scripts/environment.sh" --underlay-only
+python_executable=$(command -v python)
 cd "$workspace"
 discovery=(--base-paths "$workspace/src")
 cmake_options=(-DBUILD_TESTING=ON)
@@ -63,5 +64,5 @@ flock --nonblock "/tmp/rumblex-heavy-$(id -u).lock" \
       [[ $value =~ ^[0-9]+$ ]] || exit 1
     done
     exec "$@"
-  ' bash python -m colcon build --symlink-install --executor sequential "${discovery[@]}" "${selection[@]}" \
-    --cmake-args "${cmake_options[@]}" -DPython3_EXECUTABLE="$(command -v python)" -DPYTHON_EXECUTABLE="$(command -v python)"
+  ' bash "$python_executable" -m colcon build --symlink-install --executor sequential "${discovery[@]}" "${selection[@]}" \
+    --cmake-args "${cmake_options[@]}" "-DPython3_EXECUTABLE=$python_executable"

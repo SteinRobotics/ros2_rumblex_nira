@@ -100,6 +100,11 @@ class CCoordinator {
     std::optional<MovementDeadline> movement_deadline_;
 
     MovementRequest::Type actualMovementType_ = brain::MovementRequest::NO_REQUEST;
+    struct Reading {
+        double value;
+        std::chrono::steady_clock::time_point received;
+    };
+    std::optional<Reading> battery_voltage_, servo_temperature_;
     bool isStanding_ = false;
     bool isServoRelayOn_ = true;
 

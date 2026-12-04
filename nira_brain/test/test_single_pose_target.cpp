@@ -246,6 +246,35 @@ TEST_F(SinglePoseTargetTest, FlyingFollowsWingBeatsAndHoldsWingsThroughTorsoRoll
     EXPECT_EQ(bodyPose(*model), origin);
 }
 
+TEST_F(SinglePoseTargetTest, SocialGesturesKeepFeetPlantedAndRestoreTheEntryPose) {
+    CSequenceParser parser(node);
+    ASSERT_TRUE(parser.parseDirectory(NIRA_SEQUENCES_DIRECTORY));
+    for (const auto name : {"strike_a_pose", "hear_me", "bow", "inspect_left"}) {
+        SCOPED_TRACE(name);
+        const auto sequence = parser.getSequence(name);
+        ASSERT_TRUE(sequence);
+        const auto origin = bodyPose(*model);
+        bool moved = false;
+        for (const auto& group : sequence->get().actionGroups) {
+            for (const auto& action : group) {
+                const auto movement = std::dynamic_pointer_cast<RequestMovementType>(action);
+                if (!movement) continue;
+                ASSERT_TRUE(controller->setGait(movement->movementRequest));
+                const int ticks =
+                    std::lround(movement->movementRequest.duration_s.numerical_value_in(s) / 0.02);
+                for (int tick = 0; tick < ticks; ++tick) {
+                    advance(1);
+                    const auto pose = bodyPose(*model);
+                    EXPECT_EQ(pose.toe_positions, origin.toe_positions);
+                    moved |= pose != origin;
+                }
+            }
+        }
+        EXPECT_TRUE(moved);
+        EXPECT_EQ(bodyPose(*model), origin);
+    }
+}
+
 TEST_F(SinglePoseTargetTest, LookCatalogTurnsBothWaysAndRestoresStartingPose) {
     CSequenceParser parser(node);
     ASSERT_TRUE(parser.parseDirectory(NIRA_SEQUENCES_DIRECTORY));

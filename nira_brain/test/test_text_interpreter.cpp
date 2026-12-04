@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 
 #include <ament_index_cpp/get_package_share_path.hpp>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <tuple>
 
@@ -13,7 +13,7 @@ using namespace brain;
 namespace {
 std::ifstream rulesFile() {
     return std::ifstream(ament_index_cpp::get_package_share_path("nira_brain") /
-                         "config/nira/interpretation.json");
+                         "config/interpretation.yaml");
 }
 
 class TextInterpreterTest : public ::testing::Test {
@@ -23,21 +23,25 @@ class TextInterpreterTest : public ::testing::Test {
 };
 
 TEST_F(TextInterpreterTest, RecognizesEveryConfiguredAliasCombination) {
-    const auto rules = nlohmann::json::parse(rulesFile());
-    for (const auto& [command, languages] : rules.items()) {
+    auto file = rulesFile();
+    const auto rules = YAML::Load(file);
+    for (const auto& rule : rules) {
+        const auto& command = rule.first.Scalar();
+        const auto& languages = rule.second;
         for (const auto language : {"de", "en"}) {
-            ASSERT_TRUE(languages.contains(language)) << command;
-            const auto& groups = languages.at(language);
+            ASSERT_TRUE(languages[language].IsDefined()) << command;
+            const auto& groups = languages[language];
             std::vector<std::string> phrases{""};
-            for (const auto& [group, aliases] : groups.items()) {
-                if (group == "exact") {
-                    for (const std::string alias : aliases)
+            for (const auto& group : groups) {
+                const auto aliases = group.second.as<std::vector<std::string>>();
+                if (group.first.Scalar() == "exact") {
+                    for (const auto& alias : aliases)
                         EXPECT_EQ(interpreter_.interpret(alias).command, command) << alias;
                     continue;
                 }
                 std::vector<std::string> expanded;
                 for (const auto& prefix : phrases)
-                    for (const std::string alias : aliases) expanded.push_back(prefix + " " + alias);
+                    for (const auto& alias : aliases) expanded.push_back(prefix + " " + alias);
                 phrases = std::move(expanded);
             }
             for (const auto& phrase : phrases) {
@@ -104,6 +108,23 @@ TEST_F(TextInterpreterTest, AlternatesNaturalGermanAndEnglishPhrases) {
     }
 }
 
+TEST_F(TextInterpreterTest, DistinguishesSocialQuestionsFromStatementsAndMovement) {
+    EXPECT_EQ(interpreter_.interpret("Can you hear me?").command, "commandHearMe");
+    EXPECT_EQ(interpreter_.interpret("I can hear you").status, InterpretationStatus::NoMatch);
+    EXPECT_EQ(interpreter_.interpret("What's on your left?").command, "commandInspectLeft");
+    EXPECT_EQ(interpreter_.interpret("Look left").command, "commandLookLeft");
+}
+
+TEST_F(TextInterpreterTest, MatchesSplitSensorPhrasesWithFiller) {
+    EXPECT_EQ(interpreter_.interpret("please switch lidar on").command, "commandLidarOn");
+    EXPECT_EQ(interpreter_.interpret("turn the lidar off please").command, "commandLidarOff");
+    EXPECT_EQ(interpreter_.interpret("switch camera on").command, "commandCameraOn");
+    EXPECT_EQ(interpreter_.interpret("please switch the camera off").command, "commandCameraOff");
+    EXPECT_EQ(interpreter_.interpret("don't switch the camera off").status, InterpretationStatus::Negated);
+    EXPECT_EQ(interpreter_.interpret("switch lidar on and turn camera off").status,
+              InterpretationStatus::Ambiguous);
+}
+
 TEST_F(TextInterpreterTest, RejectsEnglishNegationAndConflictingInstructions) {
     for (const auto phrase : {"don't stand up", "don’t stomp", "do not move right", "never run forward",
                               "no music", "please dont turn left"}) {
@@ -119,10 +140,14 @@ TEST_F(TextInterpreterTest, RejectsEnglishNegationAndConflictingInstructions) {
 }
 
 TEST(TextInterpreterRules, EquivalentLanguagePatternsMatchOnceAndConflictingArgumentsAreAmbiguous) {
-    std::istringstream file(R"({
-        "same":{"de":{"doing":["test"],"direction":["links"]},"en":{"doing":["test"],"direction":["left"]}},
-        "different":{"de":{"doing":["demo"],"direction":["links"]},"en":{"exact":["demo links"]}}
-    })");
+    std::istringstream file(R"(
+same:
+  de: {doing: [test], direction: [links]}
+  en: {doing: [test], direction: [left]}
+different:
+  de: {doing: [demo], direction: [links]}
+  en: {exact: [demo links]}
+)");
     CTextInterpreter interpreter(file);
     const auto result = interpreter.interpret("test links left");
     EXPECT_EQ(result.command, "same");
@@ -131,20 +156,20 @@ TEST(TextInterpreterRules, EquivalentLanguagePatternsMatchOnceAndConflictingArgu
 }
 
 TEST(TextInterpreterRules, NormalizesAliasesAndAcceptsExactOnlyRules) {
-    std::istringstream file(R"({"greeting":{"exact":["GRÜẞ GOTT!"]}})");
+    std::istringstream file(R"(greeting: {exact: ["GRÜẞ GOTT!"]})");
     CTextInterpreter interpreter(file);
     EXPECT_EQ(interpreter.interpret("gru\u0308ss Gott").command, "greeting");
     EXPECT_EQ(interpreter.interpret("grüß Gott bitte").status, InterpretationStatus::NoMatch);
 }
 
 TEST(TextInterpreterRules, RejectsMalformedConfigurationWithContext) {
-    for (auto invalid : {"[]", "{}", R"("stop")", R"({"stop":{}})", R"({"stop":{"en":{}}})",
-                         R"({"stop":{"de":{"exact":["stopp"]},"bad":[]}})"}) {
+    for (auto invalid :
+         {"[]", "{}", "stop", "stop: {}", "stop: {en: {}}", "stop: {de: {exact: [stopp]}, bad: []}"}) {
         std::istringstream file(invalid);
         EXPECT_THROW((void)CTextInterpreter(file), std::invalid_argument);
     }
-    for (auto invalid : {R"({"bad":{"noun":[]}})", R"({"bad":{"noun":[2]}})", R"({"bad":{"noun":["?!"]}})",
-                         R"({"bad":{"noun":"wrong shape"}})"}) {
+    for (auto invalid : {"bad: {noun: []}", "bad: {noun: [2]}", "bad: {noun: [true]}", "bad: {noun: [null]}",
+                         "bad: {noun: ['?!']}", "bad: {noun: wrong shape}"}) {
         std::istringstream file(invalid);
         try {
             (void)CTextInterpreter(file);

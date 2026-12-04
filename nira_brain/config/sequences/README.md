@@ -437,7 +437,7 @@ finishes, and the required sensor/TF is available. The gait reports completion
 through its normal stopped state after its duration and graceful stopping. The final torso pose is retained. Cancellation
 clears controller state and generated velocity.
 
-Configure the range gait under `hold_distance.*` in `config/nira/gait.yaml`.
+Configure the range gait under `hold_distance.*` in `config/gait.yaml`.
 IMU leveling is a B / Circle pose overlay with separate `level_torso.*` settings.
 Both use `body_frame: base_link` and `freshness_s: 0.5`. The range gait also uses
 `startup_timeout_s: 2.0`.

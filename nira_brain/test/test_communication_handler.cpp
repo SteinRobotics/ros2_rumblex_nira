@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <numbers>
 #include <thread>
 
 #include "action/action_planner.hpp"
@@ -168,4 +169,74 @@ TEST_F(CommunicationHandlerTest, BackgroundFadePublishesDurationWithoutBlockingO
     handler.run(std::make_shared<RequestTalking>());
     handler.run(fade);
     EXPECT_FALSE(handler.requestFinished());
+}
+
+TEST_F(CommunicationHandlerTest, LeftScanReportsClearBlockedIncompleteAndStaleSectors) {
+    CCommunication handler(node);
+    std::string spoken;
+    auto speech = node->create_subscription<std_msgs::msg::String>(
+        "request_talking", 10, [&](const std_msgs::msg::String& msg) { spoken = msg.data; });
+    auto publisher = node->create_publisher<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS());
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    const auto observe = std::make_shared<RequestObservation>(RequestObservation::Kind::LeftScan);
+    auto scan = sensor_msgs::msg::LaserScan();
+    scan.header.frame_id = "lidar_link";
+    scan.angle_min = 0;
+    scan.angle_increment = std::numbers::pi / 180;
+    scan.range_min = 0.03;
+    scan.range_max = 12;
+    scan.ranges.assign(181, std::numeric_limits<float>::infinity());
+    scan.ranges[0] = 0.1;  // A frontal obstacle is outside the left sector.
+    const auto report = [&](std::string_view expected) {
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        do {
+            publisher->publish(scan);
+            executor.spin_some();
+            handler.run(observe);
+            executor.spin_some();
+            if (spoken == expected) break;
+            std::this_thread::sleep_for(5ms);
+        } while (std::chrono::steady_clock::now() < deadline);
+        EXPECT_EQ(spoken, expected);
+    };
+    scan.header.stamp = node->now();
+    report("Links sind die nächsten sechzig Zentimeter frei.");
+    scan.header.stamp = node->now();
+    scan.ranges[90] = 0.35;
+    report("Links ist ein Hindernis in etwa 35 Zentimetern.");
+    scan.header.stamp = node->now();
+    std::fill(scan.ranges.begin() + 80, scan.ranges.begin() + 101, std::numeric_limits<float>::quiet_NaN());
+    report("Links habe ich keine zuverlässige Messung.");
+    scan.header.stamp = node->now() - rclcpp::Duration::from_seconds(3);
+    report("Ich habe keinen aktuellen Laserscan.");
+}
+
+TEST_F(CommunicationHandlerTest, PhotoConfirmationDependsOnServiceResult) {
+    using Trigger = std_srvs::srv::Trigger;
+    CCommunication handler(node);
+    std::string spoken;
+    auto speech = node->create_subscription<std_msgs::msg::String>(
+        "request_talking", 10, [&](const std_msgs::msg::String& msg) { spoken = msg.data; });
+    bool saved = false;
+    auto server = node->create_service<Trigger>(
+        "camera/snapshot", [&](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) {
+            response->success = saved;
+        });
+    auto client = node->create_client<Trigger>("camera/snapshot");
+    ASSERT_TRUE(client->wait_for_service(2s));
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    for (bool success : {false, true}) {
+        saved = success;
+        spoken.clear();
+        handler.run(std::make_shared<RequestObservation>(RequestObservation::Kind::Snapshot));
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (spoken.empty() && std::chrono::steady_clock::now() < deadline) {
+            executor.spin_some();
+            handler.update();
+            std::this_thread::sleep_for(5ms);
+        }
+        EXPECT_EQ(spoken, success ? "Im Kasten!" : "Ich konnte das Foto nicht speichern.");
+    }
 }

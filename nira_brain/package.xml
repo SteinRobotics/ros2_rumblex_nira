@@ -22,7 +22,6 @@
   <depend>geometry_msgs</depend>
   <depend>ament_index_cpp</depend>
   <depend>nira_interfaces</depend>
-  <depend>nlohmann-json-dev</depend>
   <depend>yaml-cpp</depend>
   <depend>nira_utils</depend>
   <depend>magic_enum</depend>

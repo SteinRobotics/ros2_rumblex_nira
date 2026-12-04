@@ -51,8 +51,7 @@ CCoordinator::CCoordinator(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<C
     if (kMinBodyHeight_ > 0.0 * m) throw std::invalid_argument("min_body_height must be <= 0");
     if (kMaxBodyHeight_ < 0.0 * m) throw std::invalid_argument("max_body_height must be >= 0");
 
-    const auto rules =
-        ament_index_cpp::get_package_share_path("nira_brain") / "config/nira/interpretation.json";
+    const auto rules = ament_index_cpp::get_package_share_path("nira_brain") / "config/interpretation.yaml";
     try {
         std::ifstream file(rules);
         if (!file) throw std::runtime_error("unable to open file");
@@ -297,6 +296,23 @@ CCoordinator::VoiceDispatch CCoordinator::speechRecognized(std::string_view text
         requestTellServoVoltage(Prio::Normal);
     } else if (command == "tellMeServoTemperature") {
         requestTellServoTemperature(Prio::Normal);
+    } else if (command == "commandHealth") {
+        const auto now = std::chrono::steady_clock::now();
+        const auto fresh = [now](const std::optional<Reading>& reading) {
+            return reading && now - reading->received < 10s;
+        };
+        auto speech = std::make_shared<RequestTalking>();
+        speech->text = fresh(battery_voltage_) ? std::format("Die Batteriespannung beträgt {:.1f} Volt. ",
+                                                             battery_voltage_->value)
+                                               : "Ich warte auf die Batteriespannung. ";
+        speech->text += fresh(servo_temperature_)
+                            ? std::format("Der wärmste Servo hat {:.0f} Grad.", servo_temperature_->value)
+                            : "Ich warte auf die Servotemperatur.";
+        submitRequest(speech, Prio::Normal);
+    } else if (command == "talk") {
+        auto speech = std::make_shared<RequestTalking>();
+        speech->text = "Hallo!";
+        submitRequest(speech, Prio::Normal);
     } else if (command == "musicOn") {
         requestMusikOn(Prio::Normal);
     } else if (command == "musicOff") {
@@ -317,6 +333,7 @@ CCoordinator::VoiceDispatch CCoordinator::speechRecognized(std::string_view text
 }
 
 void CCoordinator::supplyVoltageReceived(float voltage) {
+    if (std::isfinite(voltage)) battery_voltage_ = Reading{voltage, std::chrono::steady_clock::now()};
     auto statusSupplyVoltage = errorManagement_->filterSupplyVoltage(static_cast<double>(voltage) * V);
     if (statusSupplyVoltage == EError::VoltageCriticalLow) {
         RCLCPP_ERROR_STREAM(node_->get_logger(), "SupplyVoltage is critical low, shutting down the system");
@@ -338,6 +355,8 @@ void CCoordinator::servoStatusReceived(const ServoStatus& msg) {
     if (!isServoRelayOn_) {
         return;
     }
+    if (!msg.servo_max_temperature.empty() && std::isfinite(msg.max_temperature))
+        servo_temperature_ = Reading{msg.max_temperature, std::chrono::steady_clock::now()};
     std::string text = "";
     auto error = errorManagement_->getErrorServo(msg);
     if (error == EError::None) {

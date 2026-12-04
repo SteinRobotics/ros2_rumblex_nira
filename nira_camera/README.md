@@ -152,3 +152,11 @@ OpenCV/V4L2 with an independently negotiated capture mode. It supports an explic
 override it selects and logs the first usable persistent capture path. See
 [the offline face preview](../README_LAUNCH.md#nira-desktop-face-tracking-preview).
 The hardware `camera_launch.py` and its OBSBOT configuration are unchanged.
+
+## Snapshots
+
+Both camera launches provide the `camera/snapshot` service of type
+`std_srvs/srv/Trigger`. A request waits up to two seconds for the next raw
+image and writes one JPEG. A successful response contains the saved path.
+The default directory is `~/Pictures/Nira` for the user running the camera node.
+Set the `snapshot_dir` parameter on `/camera_snapshot` to choose another directory.

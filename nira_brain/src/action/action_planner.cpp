@@ -115,6 +115,8 @@ void CActionPlanner::execute(std::vector<std::shared_ptr<RequestBase>>& requests
             handler_system_->run(requestSystem);
         } else if (auto requestTalking = std::dynamic_pointer_cast<RequestTalking>(request)) {
             handler_communication_->run(requestTalking);
+        } else if (auto observation = std::dynamic_pointer_cast<RequestObservation>(request)) {
+            handler_communication_->run(observation);
         } else if (auto requestChat = std::dynamic_pointer_cast<RequestChat>(request)) {
             handler_communication_->run(requestChat);
         } else if (auto requestMusic = std::dynamic_pointer_cast<RequestMusic>(request)) {
