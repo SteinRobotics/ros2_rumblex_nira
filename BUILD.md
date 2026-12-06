@@ -42,8 +42,8 @@ Pi provisioning writes `robot` to that file. For an existing robot, set
 one-line file. Raw `colcon build` uses colcon's own selection rules.
 
 The robot profile builds Release with tests disabled. Pi provisioning passes the
-same source package paths to rosdep, including the lidar driver and any source
-checkout of usb_cam. On the desktop use the whole workspace's `src` as the
+same source package paths to rosdep, including the lidar driver and the pinned
+camera sources. For an existing Pi, prepare the [headless vision SDK](nira_camera/README.md#dependencies-and-build) once before rebuilding. On the desktop use the whole workspace's `src` as the
 rosdep input. Follow [setup](SETUP.md) for external drivers and Python dependencies.
 To inspect the robot selection from the workspace root after sourcing the environment:
 

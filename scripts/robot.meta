@@ -1,0 +1,7 @@
+{
+    "names": {
+        "cv_bridge": {
+            "cmake-args": ["-DCV_BRIDGE_DISABLE_PYTHON=ON"]
+        }
+    }
+}

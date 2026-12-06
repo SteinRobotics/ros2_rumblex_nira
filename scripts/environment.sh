@@ -18,6 +18,19 @@ source /opt/ros/lyrical/setup.bash
 if [[ -f "$robot_env_workspace/.venv/bin/activate" ]]; then
     source "$robot_env_workspace/.venv/bin/activate"
 fi
+# CMake, the dynamic loader and pkg-config all need the same Pi vision SDK.
+robot_vision_prefix="$robot_env_workspace/vendor/vision"
+if [[ -d $robot_vision_prefix ]]; then
+    if [[ -f $robot_vision_prefix/local_setup.bash ]]; then
+        source "$robot_vision_prefix/local_setup.bash"
+    fi
+    ament_prepend_unique_value CMAKE_PREFIX_PATH "$robot_vision_prefix"
+    ament_prepend_unique_value LD_LIBRARY_PATH "$robot_vision_prefix/lib"
+    ament_prepend_unique_value PKG_CONFIG_PATH "$robot_vision_prefix/lib/pkgconfig"
+    if [[ -d $robot_vision_prefix/bin ]]; then
+        ament_prepend_unique_value PATH "$robot_vision_prefix/bin"
+    fi
+fi
 # Builds discover dependencies from src and should not inherit an older install.
 if [[ ${1:-} != --underlay-only && -f "$robot_env_workspace/install/local_setup.bash" ]]; then
     source "$robot_env_workspace/install/local_setup.bash"
@@ -25,4 +38,4 @@ fi
 if [[ -d "$robot_env_workspace/vendor/install" ]]; then
     export CMAKE_PREFIX_PATH="$robot_env_workspace/vendor/install:${CMAKE_PREFIX_PATH:-}"
 fi
-unset robot_env_repo robot_env_workspace robot_env_parent robot_env_clean_path robot_env_paths robot_env_path
+unset robot_vision_prefix robot_env_repo robot_env_workspace robot_env_parent robot_env_clean_path robot_env_paths robot_env_path

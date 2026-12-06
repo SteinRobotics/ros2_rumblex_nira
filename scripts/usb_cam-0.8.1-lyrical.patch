@@ -1,0 +1,100 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2387c32..82fb5e2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -27,24 +27,10 @@ else()
+   ament_auto_find_build_dependencies()
+ endif()
+ 
+-find_package(OpenCV REQUIRED)
++find_package(OpenCV REQUIRED COMPONENTS core imgproc)
+ 
+ find_package(PkgConfig REQUIRED)
+-pkg_check_modules(avcodec REQUIRED libavcodec)
+-pkg_check_modules(avutil REQUIRED libavutil)
+-pkg_check_modules(swscale REQUIRED libswscale)
+-
+-if(EXISTS ${avcodec})
+-  message(STATUS "Found libavcodec: ${avcodec}")
+-endif()
+-
+-if(EXISTS ${avutil})
+-  message(STATUS "Found libavutil: ${avutil}")
+-endif()
+-
+-if(EXISTS ${swscale})
+-  message(STATUS "Found libswscale: ${swscale}")
+-endif()
++pkg_check_modules(ffmpeg REQUIRED IMPORTED_TARGET libavcodec libavutil libswscale)
+ 
+ ## Build the USB camera library
+ ## Do not use ament_auto here so as to not link to rclcpp
+@@ -58,9 +44,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
+ )
+ 
+ target_link_libraries(${PROJECT_NAME}
+-  ${avcodec_LIBRARIES}
+-  ${avutil_LIBRARIES}
+-  ${swscale_LIBRARIES}
++  PkgConfig::ffmpeg
+   ${OpenCV_LIBRARIES})
+ 
+ # Remove once ROS 1 Noetic is deprecated
+diff --git a/include/usb_cam/formats/mjpeg.hpp b/include/usb_cam/formats/mjpeg.hpp
+index 2b40bb2..2780ac9 100644
+--- a/include/usb_cam/formats/mjpeg.hpp
++++ b/include/usb_cam/formats/mjpeg.hpp
+@@ -42,7 +42,7 @@
+ extern "C" {
+ #define __STDC_CONSTANT_MACROS  // Required for libavutil
+ #include "libavutil/imgutils.h"
+-#include "libavformat/avformat.h"
++#include "libavcodec/avcodec.h"
+ #include "libavutil/error.h"
+ #include "libavutil/log.h"
+ #include "linux/videodev2.h"
+@@ -164,7 +164,6 @@ public:
+       free(m_avoptions);
+     }
+     if (m_avcodec_context) {
+-      avcodec_close(m_avcodec_context);
+       avcodec_free_context(&m_avcodec_context);
+     }
+     if (m_avframe_device) {
+diff --git a/package.xml b/package.xml
+index 4a4cb6b..7c719cd 100644
+--- a/package.xml
++++ b/package.xml
+@@ -33,7 +33,7 @@
+   <depend>camera_info_manager</depend>
+   <depend>builtin_interfaces</depend>
+   <depend>image_transport</depend>
+-  <depend>image_transport_plugins</depend>
++  <exec_depend>compressed_image_transport</exec_depend>
+   <depend>v4l-utils</depend>
+ 
+   <!-- Only required for MJPEG to RGB converison -->
+diff --git a/src/ros2/usb_cam_node.cpp b/src/ros2/usb_cam_node.cpp
+index f8e8ded..ca3ac21 100644
+--- a/src/ros2/usb_cam_node.cpp
++++ b/src/ros2/usb_cam_node.cpp
+@@ -45,8 +45,7 @@ UsbCamNode::UsbCamNode(const rclcpp::NodeOptions & node_options)
+   m_image_msg(new sensor_msgs::msg::Image()),
+   m_compressed_img_msg(nullptr),
+   m_image_publisher(std::make_shared<image_transport::CameraPublisher>(
+-      image_transport::create_camera_publisher(this, BASE_TOPIC_NAME,
+-      rclcpp::QoS {100}.get_rmw_qos_profile()))),
++      image_transport::create_camera_publisher(*this, BASE_TOPIC_NAME, rclcpp::QoS {100}))),
+   m_compressed_image_publisher(nullptr),
+   m_compressed_cam_info_publisher(nullptr),
+   m_parameters(),
+@@ -142,7 +141,8 @@ void UsbCamNode::init()
+   // load the camera info
+   m_camera_info.reset(
+     new camera_info_manager::CameraInfoManager(
+-      this, m_parameters.camera_name, m_parameters.camera_info_url));
++      get_node_base_interface(), get_node_services_interface(), get_node_logging_interface(),
++      m_parameters.camera_name, m_parameters.camera_info_url, rclcpp::SystemDefaultsQoS()));
+   // check for default camera info
+   if (!m_camera_info->isCalibrated()) {
+     m_camera_info->setCameraName(m_parameters.device_name);

@@ -12,7 +12,7 @@ test dependencies. Activate it with `source scripts/environment.sh`.
 ROS, colcon, PyAudio, and other available native/system packages are reused through
 `--system-site-packages`. User-site packages and inherited sibling ROS overlays are
 excluded by the environment helper. Do not install ROS or a conflicting OpenCV
-wheel from pip; the camera stack, when present, uses ROS cv_bridge and apt OpenCV.
+wheel from pip; the desktop camera uses apt OpenCV, and the Pi uses the workspace headless C++ SDK.
 
 openWakeWord 0.6.0 is installed separately with `--no-deps`: this code uses its ONNX
 backend, and `runtime.txt` lists the required backend dependencies. Its unused

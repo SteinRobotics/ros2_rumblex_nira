@@ -70,7 +70,7 @@ fi
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
     ros-lyrical-ros-base python3-colcon-common-extensions python3-rosdep \
-    build-essential cmake pkg-config python3-dev python3-venv python3-pip \
+    build-essential cmake ninja-build pkg-config python3-dev python3-venv python3-pip \
     python3-pygame python3-pil python3-pyaudio python3-lgpio python3-smbus \
     libi2c-dev i2c-tools libmagicenum-dev portaudio19-dev espeak-ng fonts-liberation \
     pipewire pipewire-pulse wireplumber dbus-user-session alsa-utils libpam-systemd
@@ -102,11 +102,14 @@ cmake --install "$vendor/ydlidar-build"
 "$repo/scripts/update_ydlidar_driver.sh" "$workspace/src/ydlidar_ros2_driver"
 export CMAKE_PREFIX_PATH="$workspace/vendor/install:${CMAKE_PREFIX_PATH:-}"
 
+"$repo/scripts/setup_robot_vision.sh"
 source "$repo/scripts/robot_packages.sh"
 robot_package_paths "$workspace/src"
 if [[ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]]; then sudo rosdep init; fi
 rosdep update --rosdistro lyrical
 skip_keys='python-google-cloud-speech-pip python3-sounddevice-pip python-gTTS-pip magic_enum fonts-liberation'
+# The private SDK supplies OpenCV and FFmpeg. cv_bridge is built C++-only on the Pi.
+skip_keys+=' libopencv-dev ffmpeg python3-opencv libboost-python-dev libboost-python'
 # Disable recommended packages for rosdep's apt invocations as well.
 printf 'APT::Install-Recommends "false";\n' > "$scratch/apt.conf"
 sudo env APT_CONFIG="$scratch/apt.conf" /usr/bin/rosdep --sources-cache-dir "$HOME/.ros/rosdep/sources.cache" install \

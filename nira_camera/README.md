@@ -9,36 +9,25 @@ Physical operation and available controls must be commissioned on the camera.
 
 ## Dependencies and build
 
-Use Ubuntu 26.04 / ROS 2 Lyrical. Runtime dependencies are declared in `package.xml`:
-`usb_cam`, `compressed_image_transport`, launch support, `sensor_msgs`, and `std_srvs`.
-Install `v4l-utils` for device inspection; install `rqt_image_view` or RViz on the PC
-and `camera_calibration` when calibrating. No GUI is started on the robot.
+The Raspberry Pi setup builds `usb_cam` 0.8.1, the C++ `cv_bridge` library, and
+the JPEG/PNG image transport plugin from their Lyrical sources. Camera capture
+and face detection share a workspace-local OpenCV SDK. The SDK contains the
+image processing and YuNet inference modules and a software MJPEG decoder.
 
-From the workspace root, with ROS sourced:
-
-```bash
-sudo apt install v4l-utils
-rosdep install --from-paths src/ros2_rumblex_nira/nira_camera --ignore-src -r -y
-```
-
-If `ros-lyrical-usb-cam` has no apt candidate, put an upstream source checkout at
-`src/usb_cam` before resolving dependencies. Version `0.8.1` is the version listed
-in the [Lyrical distribution manifest](https://github.com/ros/rosdistro/blob/master/lyrical/distribution.yaml):
+For an existing Ubuntu 26.04 / ROS 2 Lyrical robot with ROS base and Nira's
+build tools already installed, run from the repository root:
 
 ```bash
-git clone --branch 0.8.1 --depth 1 https://github.com/ros-drivers/usb_cam.git src/usb_cam
-rosdep install --from-paths src/usb_cam src/ros2_rumblex_nira/nira_camera --ignore-src -r -y
+sudo apt-get install --no-install-recommends ninja-build libboost-dev v4l-utils \
+    ros-lyrical-camera-info-manager ros-lyrical-image-transport
+scripts/setup_robot_vision.sh
+./build_robot.sh
 ```
 
-The Pi setup script includes an existing `src/usb_cam` checkout in its dependency
-and build selection. It does not clone or update that driver automatically.
-The source fallback has not been built against this host's Lyrical installation;
-0.8.1 uses deprecated image_transport APIs with warnings treated as errors, so
-it may need an upstream compatibility patch before it can be used on Lyrical.
-
-Build the camera and, when needed, its perception/bringup integration using
-[BUILD.md](../BUILD.md#incremental-builds), then source the workspace overlay.
-That guide applies the platform-specific resource limits and worker controls.
+The first SDK build compiles in bounded batches. Subsequent builds reuse
+`vendor/vision`. Source `scripts/environment.sh` before launching from a terminal.
+On the developer PC, use the distribution's OpenCV and Python `cv_bridge` for
+desktop capture and preview. See [BUILD.md](../BUILD.md) for package builds.
 
 ## Select the physical camera
 

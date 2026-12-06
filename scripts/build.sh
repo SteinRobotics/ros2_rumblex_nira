@@ -36,7 +36,7 @@ cmake_options=(-DBUILD_TESTING=ON)
 if [[ $profile == robot ]]; then
     source "$repo/scripts/robot_packages.sh"
     robot_package_paths "$workspace/src"
-    discovery=(--paths "${robot_paths[@]}")
+    discovery=(--paths "${robot_paths[@]}" --metas "$workspace" "$repo/scripts/robot.meta")
     cmake_options=(-DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release)
 fi
 workers=2

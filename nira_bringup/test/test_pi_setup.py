@@ -60,7 +60,7 @@ def test_robot_profile_excludes_desktop_packages_and_dependencies(tmp_path):
     packages = {manifest.findtext("name") for manifest in manifests}
     dependencies = {entry.text for manifest in manifests for entry in manifest
                     if entry.tag.endswith("depend")}
-    assert {"nira_bringup", "nira_description", "nira_lidar_2d"} <= packages
+    assert {"nira_bringup", "nira_description", "nira_lidar_2d", "nira_camera", "nira_perception_face"} <= packages
     assert {"nira_viz", "nira_gazebo"}.isdisjoint(packages)
     assert {"rviz2", "ros_gz_sim", "joint_state_publisher_gui", "python3-pyside6.qtwidgets"}.isdisjoint(dependencies)
 

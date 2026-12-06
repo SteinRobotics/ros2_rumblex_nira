@@ -20,4 +20,4 @@ PyYAML>=6
 adafruit-blinka
 adafruit-circuitpython-ssd1306
 adafruit-circuitpython-ina228
-# Nira camera: use apt python3-opencv and ROS cv_bridge; do not install a conflicting pip OpenCV.
+# Desktop capture uses apt OpenCV. The Pi camera uses the headless native SDK.
