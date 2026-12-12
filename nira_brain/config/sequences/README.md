@@ -363,8 +363,20 @@ durations advance the sequence; include an explicit stop action after walking.
 | `music` | `music: musicfox_hot_dogs_for_breakfast.mp3` or `music: STOP` |
 | `listening` | `listening: true` |
 | `movement` | `movement: {name: SEQUENCE_STAND_UP, duration_s: 1.5}` |
+| `hold_pose_s` | `hold_pose_s: 2` |
 | `velocity` | `velocity: {linear: {x: 0.01}, angular: {z: 0.1}}` |
 | `system` | `system: {turnOffServoRelay: true}` |
+
+`hold_pose_s` keeps the pose at the start of the action for a positive, finite
+number of seconds. It expands to a `SINGLE_POSE` with zero relative offsets
+and `sin_squared` interpolation. It occupies the movement slot, so a group
+cannot also contain `movement` or `body_pose`. A hold leaves the velocity
+command unchanged. To stop and hold together, use the pattern from `take_photo`.
+
+```yaml
+- velocity: {linear: {x: 0}}
+  hold_pose_s: 0.5
+```
 
 Existing mapping forms for speech/music/system requests remain available.
 

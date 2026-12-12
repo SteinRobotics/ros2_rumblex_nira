@@ -241,6 +241,38 @@ TEST_F(SequenceParserTest, InterpolationDefaultsAndExplicitCurves) {
     }
 }
 
+TEST_F(SequenceParserTest, HoldPoseUsesZeroRelativeMovementAlongsideVelocity) {
+    ASSERT_TRUE(parser_.parseString(R"(
+name: hold
+actions:
+  - velocity: {linear: {x: 0}}
+    hold_pose_s: 0.02
+)"));
+    const auto action = request<RequestMovementType>("hold", 0, 0);
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(request<RequestVelocity>("hold", 0, 1));
+    const auto& target = action->movementRequest;
+    EXPECT_EQ(target.type, MovementRequest::SINGLE_POSE);
+    EXPECT_EQ(target.name, "SINGLE_POSE");
+    EXPECT_EQ(target.interpolation, InterpolationType::SinSquared);
+    EXPECT_DOUBLE_EQ(target.duration_s.numerical_value_in(s), 0.02);
+    ASSERT_TRUE(target.pose_delta);
+    const PoseDelta zero;
+    EXPECT_EQ(target.pose_delta->torso_translation, zero.torso_translation);
+    EXPECT_EQ(target.pose_delta->torso_rotation, zero.torso_rotation);
+    EXPECT_EQ(target.pose_delta->head_rotation, zero.head_rotation);
+    EXPECT_EQ(target.pose_delta->toe_translation, zero.toe_translation);
+    EXPECT_EQ(target.pose_delta->coxa_rotation_deg, zero.coxa_rotation_deg);
+}
+
+TEST_F(SequenceParserTest, RejectsInvalidAndConflictingHolds) {
+    for (const std::string value :
+         {"0", "-1", ".nan", ".inf", "true", "null", "{}", "[1]", "1, hold_pose_s: 2",
+          "1, movement: {name: CONTINUOUS_POSE}", "1, body_pose: {head_orientation: {yaw: 1}}"}) {
+        EXPECT_FALSE(parser_.parseString("name: invalid\nactions: [{hold_pose_s: " + value + "}]")) << value;
+    }
+}
+
 TEST_F(SequenceParserTest, RotationDeltasDefaultOmittedAxesToZeroAndRejectInvalidValues) {
     ASSERT_TRUE(parser_.parseString(R"(
 name: rotate

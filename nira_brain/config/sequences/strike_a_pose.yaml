@@ -7,11 +7,7 @@ actions:
       interpolation: sin_squared
       save_pose: true
       pose_delta: {head_rotation: {yaw: 16}, torso_rotation: {roll: 4}}
-  - movement:
-      name: SINGLE_POSE
-      duration_s: 2
-      interpolation: sin_squared
-      pose_delta: {torso_translation: {}}
+  - hold_pose_s: 2
   - movement:
       name: SINGLE_POSE
       duration_s: 1

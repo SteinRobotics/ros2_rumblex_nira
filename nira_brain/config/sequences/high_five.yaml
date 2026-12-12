@@ -18,11 +18,7 @@ actions:
         torso_pose: {orientation: {pitch: -8}}
       joint_targets:
         right_front: *kRaisedLeg
-  - movement:
-      name: SINGLE_POSE
-      duration_s: *kHoldDuration
-      # An empty relative translation holds the raised pose for the requested duration.
-      pose_delta: {torso_translation: {}}
+  - hold_pose_s: *kHoldDuration
   - movement:
       name: SINGLE_POSE
       duration_s: *kMoveDuration

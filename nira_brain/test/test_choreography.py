@@ -69,6 +69,8 @@ class ChoreographyTest(unittest.TestCase):
             self.assertIn('Warnings:\n  none', stage.report())
             lifted = set()
             for action in stage.actions:
+                if 'hold_pose_s' in action:
+                    continue
                 for leg, target in action['movement'].get('pose_delta', {}).get('toe_translation', {}).items():
                     if target.get('z', 0) > 0:
                         lifted.add(leg)
@@ -136,7 +138,7 @@ class ChoreographyTest(unittest.TestCase):
             self.assertEqual(sequence.name, 'dance_rock_' + name)
             self.assertTrue(sequence.actions[0]['movement']['save_pose'])
             self.assertTrue(sequence.actions[-1]['movement']['restore_pose'])
-            self.assertEqual(sum(bool(a['movement'].get('save_pose')) for a in sequence.actions), 1)
+            self.assertEqual(sum(bool(a.get('movement', {}).get('save_pose')) for a in sequence.actions), 1)
             self.assertIn('Warnings:\n  none', stage.report(name))
         self.assertIn('Total: 53.43 s; 116 actions', stage.report())
         self.assertIn('Minimum commanded support feet: 5', stage.report())
@@ -165,6 +167,9 @@ class ChoreographyTest(unittest.TestCase):
     def test_contact_phases_and_warnings(self):
         stage = Stage(120, 1)
         stage.cue(feet={'left_front': {'z': 0.02}})
+        stage.change()
+        self.assertEqual(stage.actions[-1], {'hold_pose_s': 0.5})
+        self.assertIn('left_front=swing', stage.report())
         stage.change(feet={'left_front': {'x': 0.02}})
         stage.change(feet={'left_front': {'x': 0}})
         stage.cue()
@@ -185,6 +190,8 @@ class ChoreographyTest(unittest.TestCase):
             state = {}
             lifted = set()
             for index, action in enumerate(sequence.actions[:-1]):
+                if 'hold_pose_s' in action:
+                    continue
                 movement = action['movement']
                 if movement.get('restore_pose'):
                     self.assertEqual(index, len(sequence.actions) - 2)
@@ -227,7 +234,8 @@ class ChoreographyTest(unittest.TestCase):
             self.assertEqual(fade['song'], 'STOP')
             self.assertAlmostEqual(fade['fade_out_s'], 6 * 60 / bpm + 2)
             self.assertAlmostEqual(fade['fade_out_s'], sum(
-                a['movement']['duration_s'] for a in sequence.actions[finale:-1]))
+                a['hold_pose_s'] if 'hold_pose_s' in a else a['movement']['duration_s']
+                for a in sequence.actions[finale:-1]))
             self.assertEqual(sequence.actions[-1], {'music': 'STOP'})
             self.assertEqual(sum('music' in a for a in sequence.actions), 3)
             self.assertAlmostEqual(sequence.summary()[1], stage.sequence('motion').summary()[1])
@@ -252,7 +260,7 @@ class ChoreographyTest(unittest.TestCase):
     def test_composition_copies_phrases(self):
         phrase = [hold(beats(1, 120))]
         sequence = Sequence('example').extend([repeat(3, phrase)])
-        phrase[0]['movement']['duration_s'] = 99
+        phrase[0]['hold_pose_s'] = 99
         self.assertEqual(sequence.summary(), (3, 1.5))
 
     def test_short_absolute_joint_save_and_restore_actions(self):
@@ -268,7 +276,7 @@ class ChoreographyTest(unittest.TestCase):
                     self.assertEqual(pose(duration, **kwargs)['movement']['duration_s'], duration)
             with self.assertRaises(ValueError):
                 pose(0.099, **kwargs)
-        self.assertEqual(hold(0.02)['movement']['duration_s'], 0.02)
+        self.assertEqual(hold(0.02), {'hold_pose_s': 0.02})
         stage = Stage(120, 1)
         stage.cue(1, save=True, head={'yaw': 1})
         self.assertEqual(stage.actions[0]['movement']['duration_s'], 0.5)

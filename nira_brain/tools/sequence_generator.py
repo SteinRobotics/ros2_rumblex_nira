@@ -112,7 +112,7 @@ def pose(duration_s, *, body_pose=None, pose_delta=None, joint_targets=None,
 
 def hold(duration_s):
     """Consume time with a zero relative motion, retaining the current target."""
-    return pose(duration_s, pose_delta={'head_rotation': {'yaw': 0}})
+    return {'hold_pose_s': positive(duration_s, 'hold_pose_s')}
 
 
 def repeat(times, actions):
@@ -261,7 +261,8 @@ class Stage:
         fields = dict(head_rotation=head, torso_rotation=turn,
                       torso_translation=body, toe_translation=feet)
         supplied = {key: value for key, value in fields.items() if value is not None}
-        pose(1, pose_delta=supplied or {'head_rotation': {'yaw': 0}})
+        if supplied:
+            pose(1, pose_delta=supplied)
         target = dict(self.state) if partial else {}
         for field, values in (('head_rotation', head), ('torso_rotation', turn),
                               ('torso_translation', body)):
@@ -280,12 +281,12 @@ class Stage:
                 for part in key[:-1]:
                     branch = branch.setdefault(part, {})
                 branch[key[-1]] = difference
-        if not delta:
-            delta = {'head_rotation': {'yaw': 0}}
         duration = beats(length, self.bpm)
         if save:
             duration = max(MINIMUM_ABSOLUTE_POSE_DURATION, duration)
-        self.actions.append(pose(duration, pose_delta=delta, save=save))
+            # Saving still requires an explicit movement target.
+            delta = delta or {'head_rotation': {'yaw': 0}}
+        self.actions.append(pose(duration, pose_delta=delta, save=save) if delta else hold(duration))
         self.state = target
 
     @contextmanager
@@ -319,7 +320,7 @@ class Stage:
             raise ValueError('Rehearsal requires zero entrance/exit offsets and planted feet')
         actions = copy.deepcopy(self.actions[start:end])
         for action in actions:
-            movement = action['movement']
+            movement = action.get('movement', {})
             if movement.get('restore_pose'):
                 raise ValueError('Section restores must be outside the authored section')
             movement.pop('save_pose', None)
@@ -342,7 +343,7 @@ class Stage:
         minimum = 6
         tolerance = 1e-6
         for index, action in enumerate(actions):
-            movement = action['movement']
+            movement = action.get('movement', {})
             previous = copy.deepcopy(state)
             if movement.get('save_pose'):
                 saved = copy.deepcopy(state)
@@ -350,7 +351,7 @@ class Stage:
                 if saved is None:
                     raise ValueError('Restore requires a saved pose')
                 state, saved = saved, None
-            else:
+            elif 'hold_pose_s' not in action:
                 if 'pose_delta' not in movement:
                     raise ValueError('Contact reporting requires Stage relative movements')
                 for leg, coordinates in movement['pose_delta'].get('toe_translation', {}).items():
@@ -368,7 +369,7 @@ class Stage:
                 if horizontal and not (up_before and up_after):
                     warnings.append(f'action {index + 1}: {leg} horizontal movement during ground contact')
             minimum = min(minimum, sum(phase == 'support' for phase in phases.values()))
-            duration = movement['duration_s']
+            duration = validate_action(action)
             rows.append(f'{index + 1:3d} {elapsed[-1]:7.2f}–{elapsed[-1] + duration:7.2f} s  ' +
                         ', '.join(f'{leg}={phase}' for leg, phase in phases.items()))
             elapsed.append(elapsed[-1] + duration)
@@ -470,10 +471,14 @@ def stop(duration_s=0.1):
 
 def validate_action(action):
     """Validate the editor's supported runtime subset and return nominal seconds."""
-    keys(action, ('movement', 'velocity', 'say', 'music'), 'Action')
+    keys(action, ('movement', 'hold_pose_s', 'velocity', 'say', 'music'), 'Action')
     if not action:
         raise ValueError('Action cannot be empty')
     durations = [0.0]
+    if 'hold_pose_s' in action:
+        if 'movement' in action:
+            raise ValueError('hold_pose_s conflicts with movement')
+        durations.append(positive(action['hold_pose_s'], 'hold_pose_s'))
     movement = action.get('movement')
     if movement is not None:
         keys(movement, ('name', 'duration_s', 'minDuration', 'direction', 'distance_m', 'interpolation',
@@ -619,6 +624,8 @@ def route_preview(sequence):
         duration = validate_action(action)
         if 'movement' in action:
             gait = action['movement']['name']
+        elif 'hold_pose_s' in action:
+            gait = 'SINGLE_POSE'
         if 'velocity' in action:
             velocity = action['velocity']
             vx = velocity.get('linear', {}).get('x', 0.0)
@@ -655,7 +662,7 @@ def sequence_notes(sequence):
         notes.append('Sensor-driven travel is unknown and is not drawn in the route preview.')
     if any('say' in a or 'music' in a for a in actions):
         notes.append('Audio completion can extend the nominal timeline.')
-    if any(a.get('movement', {}).get('name') == 'SINGLE_POSE' for a in actions):
+    if any('hold_pose_s' in a or a.get('movement', {}).get('name') == 'SINGLE_POSE' for a in actions):
         notes.append('Pose targets are not simulated; preview does not check reachability or balance.')
     return notes
 

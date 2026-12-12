@@ -84,6 +84,15 @@ class MovementAuthoringTest(unittest.TestCase):
         self.assertAlmostEqual(route_preview(sequence)[-1].x, 1)
         self.assertTrue(any('Add Stop' in note for note in sequence_notes(sequence)))
 
+    def test_hold_with_velocity_round_trips_as_one_group(self):
+        action = {'velocity': {'linear': {'x': 0}}, 'hold_pose_s': 0.5}
+        sequence = Sequence.from_yaml(Sequence('pause').extend([action]).to_yaml())
+        self.assertEqual(sequence.actions, [action])
+        self.assertEqual(sequence.summary(), (1, 0.5))
+        for invalid in ({**hold(1), **stop()}, {'hold_pose_s': 0}, {'hold_pose_s': True}):
+            with self.subTest(action=invalid), self.assertRaises(ValueError):
+                Sequence('bad').extend([invalid]).summary()
+
     def test_preview_sampling_is_bounded_and_analytic(self):
         points = route_preview(Sequence('long').extend([move(1e6, yaw=0.01), stop()]))
         self.assertLess(len(points), 30)

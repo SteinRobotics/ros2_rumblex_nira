@@ -35,13 +35,7 @@ actions:
           head_rotation:
             roll: 5.0
             pitch: 2.0
-    - movement:
-        name: SINGLE_POSE
-        duration_s: 1.2
-        interpolation: sin_squared
-        pose_delta:
-          head_rotation:
-            yaw: 0
+    - hold_pose_s: 1.2
     - movement:
         name: SINGLE_POSE
         duration_s: 1.8
@@ -77,13 +71,7 @@ actions:
           head_rotation:
             roll: -5.0
             pitch: 2.0
-    - movement:
-        name: SINGLE_POSE
-        duration_s: 1.38
-        interpolation: sin_squared
-        pose_delta:
-          head_rotation:
-            yaw: 0
+    - hold_pose_s: 1.38
     - movement:
         name: SINGLE_POSE
         duration_s: 1.8

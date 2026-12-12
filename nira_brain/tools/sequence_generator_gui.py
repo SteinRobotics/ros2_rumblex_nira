@@ -46,7 +46,7 @@ def describe(action):
                 f'ω {v.get("angular", {}).get("z", 0):g}')
     if name:
         return name.removeprefix('SEQUENCE_').replace('_', ' ').title()
-    return ' + '.join(action).title()
+    return ' + '.join('Hold pose' if key == 'hold_pose_s' else key.title() for key in action)
 
 
 def block_duration(action):

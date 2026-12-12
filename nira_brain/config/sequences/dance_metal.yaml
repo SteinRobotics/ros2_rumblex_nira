@@ -1427,13 +1427,7 @@ actions:
       torso_translation:
         x: 0.024
         z: -0.002
-- movement:
-    name: SINGLE_POSE
-    duration_s: 0.625
-    interpolation: sin_squared
-    pose_delta:
-      head_rotation:
-        yaw: 0
+- hold_pose_s: 0.625
 - movement:
     name: SINGLE_POSE
     duration_s: 1.0

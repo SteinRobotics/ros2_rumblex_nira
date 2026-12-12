@@ -96,26 +96,36 @@ std::vector<std::shared_ptr<RequestBase>> ActionDecoder::parseActionGroup(const 
         auto key = entry.first.as<std::string>();
         if (actionTypes.contains(key))
             key = actionTypes.at(key);
-        else if (key != "body_pose")
+        else if (key != "body_pose" && key != "hold_pose_s")
             throw std::runtime_error("Unknown action: " + key);
         if (!ordered.emplace(key, entry.second).second)
             throw std::runtime_error("Duplicate action or alias: " + key);
     }
     auto movement = std::shared_ptr<RequestMovementType>();
-    if (ordered.contains("body_pose")) {
-        if (ordered.contains("RequestMovementType"))
-            throw std::runtime_error("body_pose conflicts with another movement target");
-        const auto value = ordered.at("body_pose");
+    const bool hold = ordered.contains("hold_pose_s");
+    if (hold || ordered.contains("body_pose")) {
+        if (ordered.contains("RequestMovementType") || (hold && ordered.contains("body_pose")))
+            throw std::runtime_error("Only one movement target is allowed per action group");
+        const auto key = hold ? "hold_pose_s" : "body_pose";
+        const auto value = ordered.at(key);
         movement = std::make_shared<RequestMovementType>();
-        movement->movementRequest.body_pose = parseBodyPose(value);
-        movement->movementRequest.interpolation = parseInterpolation(value);
-        movement->movementRequest.type = MovementRequest::SINGLE_POSE;
-        movement->movementRequest.name = magic_enum::enum_name(movement->movementRequest.type);
-        const double duration = valueOr(value, "duration_s", kDefaultPoseDuration.numerical_value_in(s));
-        if (!std::isfinite(duration) || duration < kMinimumAbsolutePoseDuration.numerical_value_in(s))
-            throw std::runtime_error("body_pose duration_s must be finite and at least 0.1 seconds");
-        movement->movementRequest.duration_s = duration * s;
-        ordered.erase("body_pose");
+        auto& target = movement->movementRequest;
+        target.type = MovementRequest::SINGLE_POSE;
+        target.name = magic_enum::enum_name(target.type);
+        if (hold) {
+            target.pose_delta.emplace();
+            target.interpolation = InterpolationType::SinSquared;
+            target.duration_s = value.as<double>() * s;
+            if (!target.hasPositiveDuration())
+                throw std::runtime_error("hold_pose_s must be positive and finite");
+        } else {
+            target.body_pose = parseBodyPose(value);
+            target.interpolation = parseInterpolation(value);
+            target.duration_s = valueOr(value, "duration_s", kDefaultPoseDuration.numerical_value_in(s)) * s;
+            if (!target.hasFiniteDuration() || target.duration_s < kMinimumAbsolutePoseDuration)
+                throw std::runtime_error("body_pose duration_s must be finite and at least 0.1 seconds");
+        }
+        ordered.erase(key);
         ordered.emplace("RequestMovementType", YAML::Node());
     } else if (ordered.contains("RequestMovementType")) {
         movement = createRequestMovementType(ordered.at("RequestMovementType"));

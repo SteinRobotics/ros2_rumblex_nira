@@ -177,8 +177,9 @@ sequence.write('/tmp/gentle_nod.yaml')
 `pose()` accepts `body_pose`, `pose_delta`, or `joint_targets`, with the same
 component names as sequence YAML. Joint targets may accompany absolute head and
 torso targets. Units are metres, degrees, and seconds. See the sequence README
-for coordinate and omitted-component semantics. `hold()` sends a zero relative
-head rotation, consuming its duration without resetting the pose.
+for coordinate and omitted-component semantics. `hold(2)` emits `hold_pose_s: 2`
+and keeps the current pose for two seconds. Stage cues with unchanged targets
+also emit holds unless they need to save the pose.
 
 Each action defaults to `sin_squared` easing; `linear`, `sin`, and `cos` are
 also available. Absolute/joint poses and save/restore actions require at least

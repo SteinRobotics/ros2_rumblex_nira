@@ -1375,13 +1375,7 @@ actions:
   music:
     song: STOP
     fade_out_s: 5.214285714285714
-- movement:
-    name: SINGLE_POSE
-    duration_s: 1.0714285714285714
-    interpolation: sin_squared
-    pose_delta:
-      head_rotation:
-        yaw: 0
+- hold_pose_s: 1.0714285714285714
 - movement:
     name: SINGLE_POSE
     duration_s: 1.0714285714285714

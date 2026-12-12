@@ -2,10 +2,6 @@ name: take_photo
 trigger: {voice: commandPhoto}
 actions:
   - velocity: {linear: {x: 0}}
-    movement:
-      name: SINGLE_POSE
-      duration_s: 0.5
-      interpolation: sin_squared
-      pose_delta: {torso_translation: {}}
+    hold_pose_s: 0.5
   - say: Drei, zwei, eins!
   - observe: snapshot

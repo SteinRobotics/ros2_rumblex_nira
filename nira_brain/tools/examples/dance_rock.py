@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sequence_generator import Stage, pose, positive
+from sequence_generator import Stage, pose, positive, validate_action
 
 SONG = 'musicfox_excess_party.mp3'
 
@@ -112,7 +112,7 @@ def build(bpm=112, amplitude=1.0, section=None):
         sequence.actions[0]['music'] = {'song': SONG, 'background': True}
         finale_start = stage.sections['finale'][0]
         # Fade through the bow, hold, recenter and final entrance-pose restore.
-        fade_s = sum(action['movement']['duration_s'] for action in sequence.actions[finale_start:])
+        fade_s = sum(validate_action(action) for action in sequence.actions[finale_start:])
         sequence.actions[finale_start]['music'] = {'song': 'STOP', 'fade_out_s': fade_s}
         sequence.extend([{'music': 'STOP'}])
     return sequence
