@@ -19,7 +19,7 @@ Do not reuse build/install directories from the original repository: package nam
 ## Resource limits
 
 Follow [nira_doc/BUILD_AND_TEST.md](nira_doc/BUILD_AND_TEST.md) to define and verify
-`nira_limited`. Check existing jobs first. On this amd64 host use MemoryHigh=6G,
+`nira_limited`. Check existing jobs first. For manual checks on this amd64 host use MemoryHigh=6G,
 MemoryMax=8G, MemorySwapMax=1G and a five-minute timeout, two compiler workers,
 sequential packages and one test worker. On Pi use the guide's RAM-relative limits
 and one worker. Run heavy workloads sequentially across sessions. After a timeout or memory failure,
@@ -31,9 +31,23 @@ From the repository root, choose the build for the target machine. Both entry po
 
 ```bash
 ./build_pc.sh                    # all packages in workspace/src
+./build_pc.sh --timeout 20m      # override the 15-minute build limit
+./build_pc.sh --sequential       # one package with two compiler workers
+./build_pc.sh --serial nira_movement  # focused recovery with one worker
 ./build_robot.sh                 # physical bringup and its dependencies
 ./build_robot.sh nira_movement   # focused build within that set
 ```
+
+On amd64 the scripts default to `--parallel`. Colcon builds up to two independent
+packages at once with one compiler worker each. Both share the same memory limits.
+Use `--sequential` for builds dominated by one large C++ package. On aarch64 the
+scripts always use `--serial`. Run only one build at a time.
+
+The timeout covers the entire colcon invocation. Pass a positive integer in seconds
+or use `s`, `m`, or `h`. Run `./build_pc.sh --help` for options. The summary shows
+elapsed time, exit status, and the log directory when colcon created one. A timeout
+normally returns 124. Check any unfinished packages and their logs before resuming
+a focused build.
 
 For editor tasks and direct calls to `scripts/build.sh`, the wrapper reads the command-line profile first, then `NIRA_BUILD_PROFILE`, then
 `${XDG_CONFIG_HOME:-$HOME/.config}/nira/build-profile`. The default is `desktop`.
