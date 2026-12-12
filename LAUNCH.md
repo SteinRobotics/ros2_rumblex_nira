@@ -8,8 +8,8 @@ Use verified resource limits for simulation and tests.
 # Hardware (navigation is opt-in)
 ros2 launch nira_bringup target_launch.py
 ros2 launch nira_bringup target_launch.py enable_navigation:=true
-# Offline desktop stack; no servo connection
-ros2 launch nira_viz test_launch.py
+# Offline desktop stack (requires nira_viz, no servo connection)
+ros2 launch nira_bringup test_launch.py
 # Gazebo mesh stack
 ros2 launch nira_gazebo test_gazebo_launch.py
 # Model inspection

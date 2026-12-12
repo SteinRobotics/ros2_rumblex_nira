@@ -78,3 +78,20 @@ def test_target_detector_follows_camera_and_uses_calibrated_mode():
     assert Path(detector.launch_description_source.location).name == "face_tracking_launch.py"
     assert not detector.condition.evaluate(context(camera="false"))
     assert "desktop_preview" not in dict(detector.launch_arguments)
+
+
+def test_bringup_forwards_desktop_launch(monkeypatch):
+    entry = module(package="nira_bringup")
+
+    def find_share(package):
+        assert package == "nira_viz"
+        return ROOT / package
+
+    monkeypatch.setattr(entry, "get_package_share_path", find_share)
+    forwarded = entry.generate_launch_description()
+    desktop = module().generate_launch_description()
+
+    def arguments(description):
+        return [a.name for a in description.entities if isinstance(a, DeclareLaunchArgument)]
+
+    assert arguments(forwarded) == arguments(desktop)
