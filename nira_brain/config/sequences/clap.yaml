@@ -28,6 +28,12 @@ variables:
   kCoxaOpen: &kCoxaOpen 0  # deg
   kCoxaRightClosed: &kCoxaRightClosed -30  # deg
   kCoxaLeftClosed: &kCoxaLeftClosed 30  # deg
+  open_front_legs: &open_front_legs
+    right_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+    left_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+  closed_front_legs: &closed_front_legs
+    right_front: {torso_coxa: *kCoxaRightClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+    left_front: {torso_coxa: *kCoxaLeftClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
 actions:
   # Level the torso and move back with all six toes on the ground. Do not add
   # forward sway or pitch: the middle toes form the forward support boundary.
@@ -48,9 +54,7 @@ actions:
       save_pose: true
       body_pose:
         head_orientation: {pitch: *kHeadReady}
-      joint_targets:
-        right_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-        left_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+      joint_targets: *open_front_legs
   # Establish the rhythm with one slightly slower clap.
   - movement:
       name: *kMovement
@@ -61,9 +65,7 @@ actions:
           position: {x: *kTorsoBack, y: 0, z: *kTorsoPulse}
           orientation: {roll: 0, pitch: 0, yaw: 0}
         head_orientation: {pitch: *kHeadContact}
-      joint_targets:
-        right_front: {torso_coxa: *kCoxaRightClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-        left_front: {torso_coxa: *kCoxaLeftClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+      joint_targets: *closed_front_legs
   # The feet and torso hold while the head completes a small delayed nod.
   - movement:
       name: *kMovement
@@ -80,9 +82,7 @@ actions:
           position: {x: *kTorsoBack, y: 0, z: *kTorsoLow}
           orientation: {roll: 0, pitch: 0, yaw: 0}
         head_orientation: {pitch: *kHeadReady}
-      joint_targets:
-        right_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-        left_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+      joint_targets: *open_front_legs
   # Four steady claps: quick-start closes, a short nod, and relaxed reopening.
   - loop:
       times: *kMiddleClapCount
@@ -96,9 +96,7 @@ actions:
                 position: {x: *kTorsoBack, y: 0, z: *kTorsoPulse}
                 orientation: {roll: 0, pitch: 0, yaw: 0}
               head_orientation: {pitch: *kHeadContact}
-            joint_targets:
-              right_front: {torso_coxa: *kCoxaRightClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-              left_front: {torso_coxa: *kCoxaLeftClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+            joint_targets: *closed_front_legs
         # The feet and torso hold while the head completes a small delayed nod.
         - movement:
             name: *kMovement
@@ -115,9 +113,7 @@ actions:
                 position: {x: *kTorsoBack, y: 0, z: *kTorsoLow}
                 orientation: {roll: 0, pitch: 0, yaw: 0}
               head_orientation: {pitch: *kHeadReady}
-            joint_targets:
-              right_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-              left_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+            joint_targets: *open_front_legs
   # Finish with a longer release before landing.
   - movement:
       name: *kMovement
@@ -128,9 +124,7 @@ actions:
           position: {x: *kTorsoBack, y: 0, z: *kTorsoPulse}
           orientation: {roll: 0, pitch: 0, yaw: 0}
         head_orientation: {pitch: *kHeadContact}
-      joint_targets:
-        right_front: {torso_coxa: *kCoxaRightClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-        left_front: {torso_coxa: *kCoxaLeftClosed, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+      joint_targets: *closed_front_legs
   # The feet and torso hold while the head completes a small delayed nod.
   - movement:
       name: *kMovement
@@ -147,9 +141,7 @@ actions:
           position: {x: *kTorsoBack, y: 0, z: *kTorsoLow}
           orientation: {roll: 0, pitch: 0, yaw: 0}
         head_orientation: {pitch: *kHeadReady}
-      joint_targets:
-        right_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
-        left_front: {torso_coxa: *kCoxaOpen, coxa_femur: *kFrontFemur, femur_tibia: *kFrontTibia}
+      joint_targets: *open_front_legs
   # Land before moving the torso forward. The saved pose has the original toes
   # and head, but the settled rearward torso, so this cannot recenter in mid-air.
   - movement:

@@ -1,13 +1,28 @@
-Simplifiy the sequences at src/ros2_rumblex_nira/nira_brain/config/sequences/
+# Simplify Nira sequences
 
- After reviewing the 34 sequences, I’d start with two changes: give pose holds an explicit name and define the repeated clap targets once.
+Reviewed all 34 top-level sequences in `nira_brain/config/sequences/`.
 
-| Candidate            | What I found                                                                                                                                                       | Suggested change                                                                                                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pose holds           | bow, strike_a_pose, high_five, and take_photo express “hold still” as an empty torso translation. The Python generator expresses the same intent as zero head yaw. | Add a YAML action such as hold_pose_s: 2 that expands to the existing SINGLE_POSE behavior. Use it in the handwritten sequences and the generator. Allow it alongside velocity so take_photo can still stop and hold in one action group.                   |
-| Clap targets         | The opening, middle, and final claps repeat the same open and closed leg targets. Their durations and interpolation curves differ deliberately.                    | Define open_front_legs and closed_front_legs once with file-local YAML anchors. Keep the timing and curves visible at each use. This needs only a YAML edit.                                                                                                |
-| Left and right looks | look_left and look_right have the same two steps. Only the triggers, announcement, and signs of the yaw angles differ.                                             | Keep the two public sequence names. The current snippet loader gives each snippet its own variables, so sharing this pair would require either parameterized includes or a generator recipe. I’d defer that machinery until another mirrored pair needs it. |
+## Implemented
 
-I’d also keep inspect_left separate from look_left. The gesture turns the head and torso and returns immediately. The inspection turns only the head, reports the lidar reading while looking left, then returns. That distinction is worth keeping visible.
+- Use `hold_pose_s` in `bow`, `strike_a_pose`, `high_five`, and `take_photo`.
+  Keep the zero velocity and hold together in `take_photo`.
+- Emit the same action from Python's `hold()` and unchanged Stage cues.
+  Regenerate `curious_look`, `dance_rock`, and `dance_metal`. Keep explicit
+  movements for cues that also save a pose.
+- Define `open_front_legs` and `closed_front_legs` once in `clap.yaml`.
+  Keep timing and interpolation at each use.
 
-For verification, I’d compare the expanded action groups before and after the cleanup, including durations, interpolation, targets, and which actions run together. The existing motion tests can then verify the same planted feet and restored poses.
+## Deferred
+
+Keep `look_left` and `look_right` separate. Snippets resolve their own variables.
+Revisit parameterized includes or a generator recipe if another mirrored pair
+needs them. Keep `inspect_left` separate because it turns only the head and
+reports the lidar reading before returning.
+
+## Verification
+
+Compare expanded action groups, durations, targets, interpolation, and concurrent
+actions. Holds use zero relative offsets and `sin_squared` interpolation. The old
+`high_five` hold defaulted to linear interpolation between identical endpoints.
+Run the sequence parser, generator, choreography, and motion tests to check
+timing, planted feet, and restoration.
