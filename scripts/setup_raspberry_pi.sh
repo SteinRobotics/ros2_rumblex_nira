@@ -121,7 +121,7 @@ cd "$workspace"
 profile_dir="${XDG_CONFIG_HOME:-$HOME/.config}/nira"
 mkdir -p "$profile_dir"
 printf 'robot\n' > "$profile_dir/build-profile"
-"$repo/build_robot.sh"
+"$repo/build.sh"
 set +u
 source "$workspace/install/local_setup.bash"
 set -u

@@ -21,7 +21,7 @@ build tools already installed, run from the repository root:
 sudo apt-get install --no-install-recommends ninja-build libboost-dev v4l-utils \
     ros-lyrical-camera-info-manager ros-lyrical-image-transport
 scripts/setup_robot_vision.sh
-./build_robot.sh
+./build.sh
 ```
 
 The first SDK build compiles in bounded batches. Subsequent builds reuse

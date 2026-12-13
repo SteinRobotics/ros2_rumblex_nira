@@ -27,15 +27,15 @@ inspect logs and resume only a smaller focused batch; never rerun the full workl
 
 ## Build
 
-From the repository root, choose the build for the target machine. Both entry points use the same resource limits as the editor tasks.
+Run `./build.sh` from the repository root. It checks `uname -m` and runs
+`pc_build.sh` on x86_64 for the full workspace or `robot_build.sh` on aarch64
+for physical bringup and its dependencies. VS Code uses the same entry point.
 
 ```bash
-./build_pc.sh                    # all packages in workspace/src
-./build_pc.sh --timeout 20m      # override the 15-minute build limit
-./build_pc.sh --sequential       # one package with two compiler workers
-./build_pc.sh --serial nira_movement  # focused recovery with one worker
-./build_robot.sh                 # physical bringup and its dependencies
-./build_robot.sh nira_movement   # focused build within that set
+./build.sh                         # all packages in the selected profile
+./build.sh --timeout 20m           # override the 15-minute build limit
+./build.sh --sequential            # one package with two compiler workers on PC
+./build.sh --serial nira_movement  # focused recovery with one worker
 ```
 
 On amd64 the scripts default to `--parallel`. Colcon builds up to two independent
@@ -44,16 +44,15 @@ Use `--sequential` for builds dominated by one large C++ package. On aarch64 the
 scripts always use `--serial`. Run only one build at a time.
 
 The timeout covers the entire colcon invocation. Pass a positive integer in seconds
-or use `s`, `m`, or `h`. Run `./build_pc.sh --help` for options. The summary shows
+or use `s`, `m`, or `h`. Run `./build.sh --help` for options. The summary shows
 elapsed time, exit status, and the log directory when colcon created one. A timeout
 normally returns 124. Check any unfinished packages and their logs before resuming
 a focused build.
 
-For editor tasks and direct calls to `scripts/build.sh`, the wrapper reads the command-line profile first, then `NIRA_BUILD_PROFILE`, then
+The root entry point passes an explicit profile. When called directly,
+`scripts/build.sh` reads the command-line profile first, then `NIRA_BUILD_PROFILE`, then
 `${XDG_CONFIG_HOME:-$HOME/.config}/nira/build-profile`. The default is `desktop`.
-Pi provisioning writes `robot` to that file. For an existing robot, set
-`export NIRA_BUILD_PROFILE=robot` in its build environment or create the same
-one-line file. Raw `colcon build` uses colcon's own selection rules.
+Pi provisioning writes `robot` to that file. Raw `colcon build` uses colcon's own selection rules.
 
 The robot profile builds Release with tests disabled. Pi provisioning passes the
 same source package paths to rosdep, including the lidar driver and the pinned

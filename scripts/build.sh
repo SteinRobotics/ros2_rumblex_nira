@@ -26,7 +26,7 @@ while (( $# )); do
     case "$1" in
         -h|--help)
             cat <<'HELP'
-Usage: build_pc.sh|build_robot.sh [--parallel|--sequential|--serial] [--timeout DURATION] [PACKAGE ...]
+Usage: build.sh [--parallel|--sequential|--serial] [--timeout DURATION] [PACKAGE ...]
   --parallel    Build up to two packages with one compiler each (desktop default)
   --sequential  Build one package with up to two compilers
   --serial      Use one package and one compiler (always used on aarch64)

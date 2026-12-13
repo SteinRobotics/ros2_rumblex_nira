@@ -6,7 +6,7 @@
             "type": "process",
             "command": "bash",
             "args": [
-                "${workspaceFolder}/scripts/build.sh"
+                "${workspaceFolder}/build.sh"
             ],
             "group": "build",
             "problemMatcher": []
@@ -16,7 +16,7 @@
             "type": "process",
             "command": "bash",
             "args": [
-                "${workspaceFolder}/scripts/build.sh",
+                "${workspaceFolder}/build.sh",
                 "${input:packageName}"
             ],
             "group": "build",
