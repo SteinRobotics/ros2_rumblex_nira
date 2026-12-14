@@ -78,12 +78,15 @@ def generate_launch_description():
     bno055_config = PathJoinSubstitution(
         [FindPackageShare("nira_bringup"), "config", "nira", "bno055_params.yaml"]
     )
+    bno055_calibration = PathJoinSubstitution(
+        [FindPackageShare("nira_bringup"), "config", "nira", "bno055_calibration.yaml"]
+    )
     bno055 = Node(
         package="bno055",
         executable="bno055",
         name="bno055",
         output="screen",
-        parameters=[bno055_config],
+        parameters=[bno055_config, bno055_calibration],
     )
     brain = launch.actions.TimerAction(
         period=5.0,
