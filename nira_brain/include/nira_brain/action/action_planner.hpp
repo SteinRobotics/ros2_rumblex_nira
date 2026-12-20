@@ -35,6 +35,8 @@ class CActionPlanner {
     void request(std::vector<std::shared_ptr<RequestBase>> requests_v, Prio prio, InvocationId id = 0);
     void execute(std::vector<std::shared_ptr<RequestBase>>& requests_v);
     void cancelRunningRequest();
+    void discardPendingStickInput();
+    void stopTeleopMotion();
     // Cached result from the last handler update, before dispatching the next
     // group. This is scheduling completion, not a motion-rest indication.
     bool requestGroupFinished();

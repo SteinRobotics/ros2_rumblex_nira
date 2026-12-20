@@ -25,6 +25,7 @@ find_package(nira_interfaces REQUIRED)
 find_package(nira_utils REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(yaml-cpp REQUIRED)
+find_package(nlohmann_json REQUIRED)
 
 ## set sources
 set(SOURCES
@@ -43,6 +44,7 @@ src/gait/gait_torso_roll.cpp
 src/gait/gait_waiting.cpp
 src/gait/gait_yaw_sequence.cpp
 src/requester/coordinator.cpp
+src/requester/android.cpp
 src/action/action_planner.cpp
 src/requester/recognition.cpp
 src/requester/error_management.cpp
@@ -77,7 +79,7 @@ target_link_libraries(nira_brain_lib PUBLIC
   ${nira_utils_TARGETS}
   yaml-cpp::yaml-cpp
   ${std_srvs_TARGETS}
-  PRIVATE ICU::uc
+  PRIVATE ICU::uc nlohmann_json::nlohmann_json
 )
 
 add_executable(node_brain

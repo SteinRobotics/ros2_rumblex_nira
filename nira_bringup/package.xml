@@ -28,6 +28,7 @@
   <exec_depend>nira_movement</exec_depend>
   <exec_depend>nira_navigation</exec_depend>
   <exec_depend>nira_teleop</exec_depend>
+  <exec_depend>nira_teleop_android</exec_depend>
 
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>xacro</test_depend>

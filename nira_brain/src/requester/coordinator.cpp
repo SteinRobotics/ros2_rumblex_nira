@@ -523,6 +523,7 @@ void CCoordinator::requestTellServoTemperature(Prio prio) {
 //  update
 // ---------------------------------------------------------------------------
 void CCoordinator::update() {
+    if (androidDeadline_ && std::chrono::steady_clock::now() >= *androidDeadline_) stopAndroid();
     if (movement_deadline_ && std::chrono::steady_clock::now() >= movement_deadline_->time) {
         if (actualMovementType_ == movement_deadline_->movement_type) {
             actualMovementType_ = MovementRequest::NO_REQUEST;

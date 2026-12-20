@@ -33,6 +33,7 @@ def generate_launch_description():
                 ]
             ),
             {
+                "android_teleop": ParameterValue(LaunchConfiguration("android_teleop"), value_type=bool),
                 "face_tracking.desktop_preview": ParameterValue(
                     LaunchConfiguration("face_tracking_preview"), value_type=bool
                 ),
@@ -44,6 +45,7 @@ def generate_launch_description():
     )
     return LaunchDescription(
         [
+            DeclareLaunchArgument("android_teleop", default_value="false"),
             DeclareLaunchArgument("face_tracking_preview", default_value="false"),
             DeclareLaunchArgument(
                 "autostart_listening",

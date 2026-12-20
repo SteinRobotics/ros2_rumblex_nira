@@ -167,3 +167,21 @@ def test_nira_uses_vendor_driver_and_urdf_frame():
         config["ydlidar_ros2_driver_node"]["ros__parameters"]["frame_id"]
         == "lidar_link"
     )
+
+
+@pytest.mark.parametrize("source", ["android", "ps3", "off"])
+def test_teleop_source(source):
+    description = load("nira_bringup", "target_launch").generate_launch_description()
+    ctx = LaunchContext()
+    for action in description.entities:
+        if isinstance(action, DeclareLaunchArgument):
+            action.execute(ctx)
+    assert ctx.launch_configurations["teleop_source"] == "ps3"
+    ctx.launch_configurations["teleop_source"] = source
+    ps3 = next(action for action in description.entities
+               if isinstance(action, IncludeLaunchDescription)
+               and "nira_teleop" in evaluate(ctx, action.launch_description_source.location))
+    android = next(action for action in description.entities
+                   if isinstance(action, Node) and action.node_package == "nira_teleop_android")
+    assert ps3.condition.evaluate(ctx) == (source == "ps3")
+    assert android.condition.evaluate(ctx) == (source == "android")

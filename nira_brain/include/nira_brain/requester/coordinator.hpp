@@ -37,6 +37,8 @@ class CCoordinator {
     virtual ~CCoordinator() = default;
 
     void update();
+    void androidInput(const std::string& data);
+    std::string androidState() const;
 
     void joystickRequestReceived(const nira_interfaces::msg::JoystickRequest& msg);
     void sequenceRequested(const std::string& name);
@@ -50,6 +52,10 @@ class CCoordinator {
    private:
     friend class CoordinatorTestAccess;
 
+    void stopAndroid();
+    std::optional<std::chrono::steady_clock::time_point> androidDeadline_;
+    std::chrono::steady_clock::time_point lastAndroidPoll_{};
+    bool androidFace_ = false, androidLevel_ = false;
     void loadSequences();
     void executeSequence(const Sequence& sequence, Prio prio = Prio::High);
     void submitRequest(std::shared_ptr<RequestBase> request, Prio prio);

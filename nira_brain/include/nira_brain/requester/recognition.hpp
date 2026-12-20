@@ -41,6 +41,9 @@ class CRecognition {
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr subCmdVel_;
     rclcpp::Subscription<nira_interfaces::msg::ServoStatus>::SharedPtr subServoStatus_;
 
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr androidInput_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr androidState_;
+    rclcpp::TimerBase::SharedPtr androidTimer_;
     std::shared_ptr<rclcpp::Node> node_;
     std::shared_ptr<CCoordinator> coordinator_;
 };

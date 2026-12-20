@@ -151,6 +151,36 @@ void CActionPlanner::abortActiveSequence() {
     handler_communication_->cancel();
 }
 
+void CActionPlanner::discardPendingStickInput() {
+    // Replace unsent stick targets during stand-up or a sequence. Preserve the
+    // stand-up request itself and every group belonging to a named action.
+    requests_normal_prio_.remove_if([](const RequestGroup& group) {
+        if (group.id != 0) return false;
+        for (const auto& item : group) {
+            if (dynamic_cast<RequestVelocity*>(item.get())) return true;
+            const auto* move = dynamic_cast<RequestMovementType*>(item.get());
+            if (move && move->movementRequest.type == MovementRequest::CONTINUOUS_POSE) return true;
+        }
+        return false;
+    });
+}
+
+void CActionPlanner::stopTeleopMotion() {
+    // Android is the exclusive motion source. Preserve system and error requests.
+    const auto motion = [](const RequestGroup& group) {
+        if (group.id != 0) return true;
+        for (const auto& item : group) {
+            if (dynamic_cast<RequestMovementType*>(item.get()) ||
+                dynamic_cast<RequestVelocity*>(item.get())) return true;
+        }
+        return false;
+    };
+    requests_normal_prio_.remove_if(motion);
+    requests_high_prio_.remove_if(motion);
+    handler_movement_->run(std::make_shared<RequestVelocity>());
+    handler_movement_->cancel();
+}
+
 void CActionPlanner::cancelRunningRequest() {
     RCLCPP_INFO_STREAM(node_->get_logger(), "CActionPlanner::cancelRunningRequest");
     for (auto handler : handlers_) {

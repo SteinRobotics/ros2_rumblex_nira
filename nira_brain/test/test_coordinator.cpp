@@ -12,6 +12,8 @@
 #include "requester/coordinator.hpp"
 #include "test_helpers.hpp"
 
+#include <nlohmann/json.hpp>
+
 namespace brain {
 
 using namespace mp_units;
@@ -44,6 +46,9 @@ class CoordinatorTestAccess {
    public:
     static void submit(CCoordinator& coordinator, MovementRequest::Type type, double seconds) {
         coordinator.submitRequestMove({.type = type, .duration = seconds * s});
+    }
+    static void expireAndroid(CCoordinator& coordinator) {
+        coordinator.androidDeadline_ = std::chrono::steady_clock::time_point{};
     }
     static void ageHealthReadings(CCoordinator& coordinator) {
         coordinator.battery_voltage_->received -= std::chrono::seconds(11);
@@ -94,6 +99,33 @@ class CoordinatorTest : public ::testing::Test {
     std::shared_ptr<CActionPlanner> planner_;
     std::unique_ptr<CCoordinator> coordinator_;
 };
+
+TEST_F(CoordinatorTest, AndroidRequiresCenterAndCancelsQueuedMotionOnTimeout) {
+    create();
+    const auto send = [this](double forward, std::string command = "") {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        coordinator_->androidInput(nlohmann::json{{"poll_ns", stamp}, {"axes", {0, forward, 0, 0}},
+                                                  {"command", command}}.dump());
+    };
+    send(0.5);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+    send(0);
+    send(0, "mode:tripod");
+    EXPECT_EQ(nlohmann::json::parse(coordinator_->androidState())["mode"], "tripod");
+    send(0.5);
+    EXPECT_GT(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+    const auto pending = ActionPlannerTestAccess::normalCount(*planner_);
+    send(0.7);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), pending);
+    send(0);
+    EXPECT_LT(ActionPlannerTestAccess::normalCount(*planner_), pending);
+    send(0.5);
+    CoordinatorTestAccess::expireAndroid(*coordinator_);
+    coordinator_->update();
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+    send(0.5);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+}
 
 TEST_F(CoordinatorTest, GaitFailureRemovesOnlyItsSequenceInvocation) {
     create();

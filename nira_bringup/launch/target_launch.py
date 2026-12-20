@@ -9,6 +9,7 @@ from launch.launch_description_sources import (
 from launch.substitutions import (
     Command,
     FindExecutable,
+    EqualsSubstitution,
     LaunchConfiguration,
     PathJoinSubstitution,
 )
@@ -56,7 +57,18 @@ def generate_launch_description():
     teleop = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             [FindPackageShare("nira_teleop"), "/launch/teleop_launch.py"]
-        )
+        ),
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration("teleop_source"), "ps3")),
+    )
+    android = Node(
+        package="nira_teleop_android",
+        executable="bridge",
+        output="screen",
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration("teleop_source"), "android")),
+        parameters=[{
+            "phone": ParameterValue(LaunchConfiguration("android_phone"), value_type=str),
+            "diagnostic": False,
+        }],
     )
     lidar = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -93,6 +105,7 @@ def generate_launch_description():
                     [FindPackageShare("nira_brain"), "/launch/brain_launch.py"]
                 ),
                 launch_arguments={
+                    "android_teleop": EqualsSubstitution(LaunchConfiguration("teleop_source"), "android"),
                     "autostart_listening": LaunchConfiguration("autostart_listening")
                 }.items(),
             )
@@ -107,6 +120,8 @@ def generate_launch_description():
     )
     return LaunchDescription(
         [
+            DeclareLaunchArgument("teleop_source", default_value="ps3", choices=["ps3", "android", "off"]),
+            DeclareLaunchArgument("android_phone", default_value=""),
             DeclareLaunchArgument(
                 "autostart_listening",
                 default_value="false",
@@ -130,6 +145,7 @@ def generate_launch_description():
             hmi,
             movement,
             teleop,
+            android,
             lidar,
             face_detector,
             bno055,
