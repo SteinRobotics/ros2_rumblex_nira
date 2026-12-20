@@ -107,6 +107,19 @@ def test_camera_arguments_forwarded_through_bringup(package, launch_name):
         assert evaluate(defaults, forwarded[0][name]) == value
 
 
+def test_hardware_bringup_applies_imu_calibration_after_base_settings():
+    description = load("nira_bringup", "target_launch").generate_launch_description()
+    ctx = context()
+    (imu,) = (
+        action for action in description.entities
+        if isinstance(action, Node) and evaluate(ctx, action.node_package) == "bno055"
+    )
+    files = evaluate_parameters(ctx, imu._Node__parameters)
+    assert [path.name for path in files] == ["bno055_params.yaml", "bno055_calibration.yaml"]
+    calibration = yaml.safe_load(files[1].read_text())
+    assert calibration["bno055"]["ros__parameters"]["set_offsets"] is True
+
+
 @pytest.mark.parametrize("robot", ["nira"])
 def test_hardware_bringup_publishes_imu_mount_without_navigation(robot):
     description = load("nira_bringup", "target_launch").generate_launch_description()
