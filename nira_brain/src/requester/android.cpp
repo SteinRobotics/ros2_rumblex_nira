@@ -9,14 +9,49 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 constexpr std::array<std::string_view, 6> modes{"combined", "pose", "tripod", "ripple", "wave", "crawl"};
-constexpr std::array<std::string_view, 6> actions{"standup", "laydown", "look_left", "look_right",
-                                                  "leg_wave", "body_roll"};
+constexpr std::array<std::string_view, 19> actions{"standup",
+                                                   "laydown",
+                                                   "look_left",
+                                                   "look_right",
+                                                   "leg_wave",
+                                                   "body_roll",
+                                                   "dance_standard",
+                                                   "dance_dancing_street",
+                                                   "dance_epic",
+                                                   "dance_hot_dogs_for_breakfast",
+                                                   "dance_metal",
+                                                   "dance_rock",
+                                                   "dance_excess_party",
+                                                   "flying",
+                                                   "bite",
+                                                   "high_five",
+                                                   "bow",
+                                                   "clap",
+                                                   "stomp"};
 }  // namespace
 
 std::string CCoordinator::androidState() const {
     static_assert(modes.size() == gaitModes_.size());
-    return Json{{"modes", modes}, {"mode", modes[activeGaitIndex_]}, {"face", androidFace_},
-                {"level", androidLevel_}, {"ready", androidDeadline_.has_value()}}.dump();
+    Json state{{"modes", modes},
+               {"mode", modes[activeGaitIndex_]},
+               {"face", androidFace_},
+               {"level", androidLevel_},
+               {"ready", androidDeadline_.has_value()}};
+    const auto now = Clock::now();
+    const auto fresh = [now](const std::optional<Reading>& reading) {
+        return reading && now - reading->received < std::chrono::seconds(10);
+    };
+    if (fresh(battery_voltage_)) {
+        state["battery_v"] = battery_voltage_->value;
+        state["battery_low"] =
+            battery_voltage_->value < node_->get_parameter("supply_voltage_low").as_double();
+    }
+    if (fresh(servo_temperature_)) {
+        state["servo_max_c"] = servo_temperature_->value;
+        state["servo_hot"] =
+            servo_temperature_->value > node_->get_parameter("servo_temperature_high").as_double();
+    }
+    return state.dump();
 }
 
 void CCoordinator::stopAndroid() {

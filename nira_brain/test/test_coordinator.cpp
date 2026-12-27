@@ -100,6 +100,49 @@ class CoordinatorTest : public ::testing::Test {
     std::unique_ptr<CCoordinator> coordinator_;
 };
 
+TEST_F(CoordinatorTest, AndroidReportsOnlyFreshHealthReadings) {
+    create();
+    const auto state = [this] { return nlohmann::json::parse(coordinator_->androidState()); };
+    EXPECT_FALSE(state().contains("battery_v"));
+    coordinator_->supplyVoltageReceived(12.4f);
+    EXPECT_NEAR(state().at("battery_v").get<double>(), 12.4, 0.001);
+    EXPECT_EQ(state().at("battery_low"), false);
+    EXPECT_FALSE(state().contains("servo_max_c"));
+    nira_interfaces::msg::ServoStatus servo;
+    servo.max_temperature = 32;
+    servo.servo_max_temperature = "head";
+    servo.max_voltage = 11.1;
+    coordinator_->servoStatusReceived(servo);
+    EXPECT_EQ(state().at("servo_max_c"), 32);
+    EXPECT_EQ(state().at("servo_hot"), false);
+    CoordinatorTestAccess::ageHealthReadings(*coordinator_);
+    for (const auto* key : {"battery_v", "battery_low", "servo_max_c", "servo_hot"}) {
+        EXPECT_FALSE(state().contains(key));
+    }
+}
+
+TEST_F(CoordinatorTest, AndroidGesturesCanBeQueuedAndStopped) {
+    create();
+    const auto send = [this](const std::string& command) {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        coordinator_->androidInput(
+            nlohmann::json{{"poll_ns", stamp}, {"axes", {0, 0, 0, 0}}, {"command", command}}.dump());
+    };
+    for (const auto* name : {"dance_standard", "dance_dancing_street", "dance_epic",
+                             "dance_hot_dogs_for_breakfast", "dance_metal", "dance_rock",
+                             "dance_excess_party", "flying", "bite", "high_five", "bow", "clap", "stomp"}) {
+        SCOPED_TRACE(name);
+        send("");
+        send(std::string("action:") + name);
+        EXPECT_GT(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+        coordinator_->androidInput("stop");
+        EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0U);
+    }
+    send("");
+    send("action:calibrate");
+    EXPECT_FALSE(nlohmann::json::parse(coordinator_->androidState())["ready"].get<bool>());
+}
+
 TEST_F(CoordinatorTest, AndroidRequiresCenterAndCancelsQueuedMotionOnTimeout) {
     create();
     const auto send = [this](double forward, std::string command = "") {

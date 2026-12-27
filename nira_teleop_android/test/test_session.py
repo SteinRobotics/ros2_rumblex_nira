@@ -44,3 +44,15 @@ def test_late_reply():
     session.poll(0, POLL)
     with pytest.raises(ConnectionError):
         session.feed(encode(axes=[0] * 4), TIMEOUT_NS)
+
+
+def test_health_poll_and_dance_selection():
+    health = json.loads((FIXTURES / 'health.json').read_text())
+    session = Session()
+    session.poll(0, POLL)
+    session.feed(encode(axes=[0] * 4), 1)
+    assert json.loads(session.poll(50_000_000, health)) == dict(health, id=2)
+    command = 'action:dance_rock'
+    frame = session.feed(encode(id=2, axes=[0] * 4, command=command), 51_000_000)
+    assert frame['command'] == command
+    assert json.loads(session.poll(100_000_000, POLL)) == dict(POLL, id=3)

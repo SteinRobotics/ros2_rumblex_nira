@@ -31,7 +31,11 @@ class Profile(dbus.service.Object):
         self.diagnostic = node.declare_parameter('diagnostic', True).value
         catalog = installed_catalog()
         available = set(catalog.captions.values()) | set(catalog.extra_sequences)
-        approved = ['standup', 'laydown', 'look_left', 'look_right', 'leg_wave', 'body_roll']
+        approved = ['standup', 'laydown', 'look_left', 'look_right', 'leg_wave', 'body_roll',
+                    'dance_standard', 'dance_dancing_street', 'dance_epic',
+                    'dance_hot_dogs_for_breakfast', 'dance_metal', 'dance_rock',
+                    'dance_excess_party', 'flying', 'bite', 'high_five',
+                    'bow', 'clap', 'stomp']
         self.actions = [action for action in approved if action in available]
         self.activity = 'Unknown'
         self.state = None

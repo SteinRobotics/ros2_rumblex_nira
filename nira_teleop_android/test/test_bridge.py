@@ -1,10 +1,12 @@
 """Exercise the actual socket framing without an adapter or an active ROS graph."""
 import json
 import socket
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
+from nira_teleop.sequence_catalog import load_catalog
 from nira_teleop_android.bridge import Profile
 from nira_teleop_android.session import Session
 
@@ -15,7 +17,8 @@ def test_socket_session_and_disconnect(diagnostic, monkeypatch):
     bridge.node = Mock()
     bridge.publisher = Mock()
     bridge.diagnostic = diagnostic
-    bridge.state = dict(modes=['combined'], mode='combined', face=False, level=False, ready=True)
+    bridge.state = dict(battery_v=12.4, servo_max_c=32,
+                        modes=['combined'], mode='combined', face=False, level=False, ready=True)
     bridge.actions = ['look_left']
     bridge.activity = 'NO_REQUEST'
     bridge.updated = 1
@@ -32,6 +35,7 @@ def test_socket_session_and_disconnect(diagnostic, monkeypatch):
             assert bridge.tick()
             poll = json.loads(phone.recv(4096))
             assert poll['id'] == i and poll['ready'] == (i == 2)
+            assert (poll['battery_v'], poll['servo_max_c']) == (12.4, 32)
             frame = dict(v=1, id=i, command='', axes=axes)
             phone.sendall((json.dumps(frame) + '\n').encode())
             assert bridge.tick()
@@ -45,3 +49,18 @@ def test_socket_session_and_disconnect(diagnostic, monkeypatch):
             bridge.publisher.publish.assert_not_called()
         else:
             assert bridge.publisher.publish.call_args.args[0].data == 'stop'
+
+
+def test_dashboard_actions_from_repository_catalog():
+    directory = Path(__file__).resolve().parents[2] / 'nira_brain/config/sequences'
+    catalog = load_catalog(directory)
+    node = Mock()
+    node.declare_parameter.side_effect = [Mock(value='AA:BB:CC:DD:EE:FF'), Mock(value=True)]
+    with patch('dbus.service.Object.__init__', return_value=None), \
+            patch('nira_teleop_android.bridge.installed_catalog', return_value=catalog):
+        profile = Profile(None, node, None)
+    assert {'dance_standard', 'dance_dancing_street', 'dance_epic',
+            'dance_hot_dogs_for_breakfast', 'dance_metal', 'dance_rock',
+            'dance_excess_party', 'flying', 'bite', 'high_five',
+            'bow', 'clap', 'stomp'} <= set(profile.actions)
+    assert 'calibrate' not in profile.actions
