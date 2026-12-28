@@ -12,10 +12,11 @@ install(FILES
   DESTINATION lib/${PROJECT_NAME}/servo_gui)
 install(DIRECTORY scripts/servo_driver_gui/assets
   DESTINATION lib/${PROJECT_NAME}/servo_gui)
-install(PROGRAMS scripts/servo_driver_gui_node DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/map_robot_tf.py scripts/servo_driver_gui_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_map_robot_tf test/test_map_robot_tf.py)
   ament_add_pytest_test(test_face_preview_launch test/test_face_preview_launch.py)
   ament_add_pytest_test(test_servo_driver_gui test/test_servo_driver_gui.py)
 endif()

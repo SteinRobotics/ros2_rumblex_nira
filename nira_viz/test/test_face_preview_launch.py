@@ -71,6 +71,7 @@ def test_target_detector_follows_camera_and_uses_calibrated_mode():
     launch = module("target_launch", "nira_bringup").generate_launch_description()
     ctx = context()
     ctx.launch_configurations["enable_navigation"] = "false"
+    ctx.launch_configurations["teleop_source"] = "off"
     detector, = [action for action in launch.entities
                  if isinstance(action, IncludeLaunchDescription) and action.condition
                  and action.condition.evaluate(ctx)]

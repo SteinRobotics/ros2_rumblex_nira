@@ -124,6 +124,7 @@ def generate_launch_description():
         launch_arguments={
             "joint_state_publisher_gui": "false",
             "fixed_frame": "map",
+            "synchronize_map_tf": LaunchConfiguration("publish_test_map_tf"),
             "joint_states_topic": "visualization_joint_states",
         }.items(),
         condition=IfCondition(LaunchConfiguration("enable_display")),

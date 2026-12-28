@@ -5,7 +5,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import IfElseSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
 
@@ -16,7 +16,13 @@ def _launch_nodes():
     if not os.path.isfile(xacro_file):
         raise RuntimeError(f"Nira has no mesh model: {xacro_file}")
     description = xacro.process_file(xacro_file, mappings={"use_sim": "false"}).toxml()
+    sync = LaunchConfiguration("synchronize_map_tf")
     return [
+        Node(
+            package="nira_viz",
+            executable="map_robot_tf.py",
+            condition=IfCondition(sync),
+        ),
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -32,6 +38,7 @@ def _launch_nodes():
         Node(
             package="rviz2",
             executable="rviz2",
+            remappings=[("/tf", IfElseSubstitution(sync, "/rviz_tf", "/tf"))],
             arguments=[
                 "-d",
                 os.path.join(get_package_share_directory("nira_viz"), "rviz", "model.rviz"),
@@ -52,6 +59,11 @@ def _launch_nodes():
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "synchronize_map_tf",
+                default_value="false",
+                description="Align offline odometry with joint transforms for the map view",
+            ),
             DeclareLaunchArgument(
                 "joint_states_topic",
                 default_value="joint_states",
