@@ -202,6 +202,21 @@ capacity or clearance throughout leg motion.
 
 ## Nira test scope
 
+### Left and right legs
+
+`assembly_leg_left.py` and `assembly_leg_right.py` assign the three torso
+mounts on each side. Each standalone script exports its middle leg in
+the standing pose with the torso pivot at the origin. Both scripts use
+`leg_common.py` to connect the horn joints.
+
+All twelve splined drive horns face toward +X in the standing pose.
+The middle legs face straight ahead and the corner legs face 45° to
+either side. The left tibia swaps the front and back foot plates to keep
+each laser-cut hole pattern against the matching servo face. The case
+centre is 0.25 mm off the horn midpoint, so reversing a servo shifts the
+case by 0.5 mm. The URDF accounts for this at the knee and toe and uses
+separate left and right femur and tibia meshes.
+
 ### Nira URDF descriptions
 
 In `../nira_description/`, `urdf/nira.urdf.xacro` uses primitive envelopes and
@@ -222,6 +237,11 @@ Positive head yaw follows torso +Z. Positive head yaw and femur angles
 decrease the corresponding CAD connection angles. Other joints increase
 their CAD angles. With +X forward and +Z up, `right_*` is the −Y side,
 which corresponds to the lower half of the CAD drawing.
+
+The torso STL carries the seven fixed servo cases. Both horn disks belong
+to the moving coxa STL, including the identical bracket used for head yaw.
+This keeps the three screw holes in each ear aligned throughout rotation.
+Standalone servo models include both horns by default.
 
 The torso STL includes the mounted T-mini and boards; `lidar_link` is at the
 scan centre and `imu_link` follows the BNO055 board placement. The separate

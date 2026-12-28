@@ -135,6 +135,21 @@ class NiraDescriptionTests(unittest.TestCase):
                         self.assertAlmostEqual(math.sin(heading), math.sin(expected), places=6)
                         self.assertAlmostEqual(math.cos(heading), math.cos(expected), places=6)
 
+    def test_leg_meshes_and_joint_offsets_match_mounting_side(self):
+        model = expand(mesh=True)
+        for side, knee_z, toe_z in (('left', 0.03675, 0.01875), ('right', 0.03725, 0.01825)):
+            for position in ('front', 'mid', 'back'):
+                prefix = f'{side}_{position}'
+                with self.subTest(leg=prefix):
+                    for segment in ('femur', 'tibia'):
+                        link = model.find(f"link[@name='{prefix}_{segment}_link']")
+                        mesh = link.find('visual/geometry/mesh')
+                        self.assertEqual(mesh.get('filename'),
+                                         f'package://nira_description/meshes/nira/assembly_{segment}_{side}.stl')
+                    for joint, expected in (('tibia', knee_z), ('foot', toe_z)):
+                        origin = model.find(f"joint[@name='{prefix}_{joint}_joint']/origin")
+                        self.assertAlmostEqual(float(origin.get('xyz').split()[2]), expected)
+
     def test_head_yaw_rotates_about_positive_torso_z(self):
         for mesh in (False, True):
             joint = expand(mesh).find("joint[@name='head_yaw_joint']")

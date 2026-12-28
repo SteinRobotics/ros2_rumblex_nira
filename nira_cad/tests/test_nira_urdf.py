@@ -19,7 +19,7 @@ description = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(description)
 from robot_nira import assembly_coxa, assembly_femur, assembly_head, assembly_torso_with_servos
 from robot_nira import assembly_complete, assembly_tibia
-from robot_nira import torso_common
+from robot_nira import assembly_leg_left, assembly_leg_right, torso_common
 from common import servo_feetech_hls3950m
 
 
@@ -67,10 +67,8 @@ class NiraCadDescriptionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = description.expand(True)
-        cls.servo = servo_feetech_hls3950m.build_model()
+        cls.servo = servo_feetech_hls3950m.build_model(include_horns=False)
         cls.coxa = assembly_coxa.build_assembly()
-        cls.femur = assembly_femur.build_assembly()
-        cls.tibia = assembly_tibia.build_assembly()
         cls.head = assembly_head.build_assembly()
 
     def assert_mesh_placement(self, name, part, frames):
@@ -79,17 +77,47 @@ class NiraCadDescriptionTests(unittest.TestCase):
             frames[name] @ transform(visual), cad_transform(part.location), atol=1e-09
         )
 
-    def test_exported_mesh_bounds_match_cad(self):
+    @staticmethod
+    def mesh_vertices(name):
         triangle = np.dtype(
             [("normal", "<f4", (3,)), ("vertices", "<f4", (3, 3)), ("attribute", "<u2")]
         )
-        for name in ("coxa", "femur", "tibia", "head"):
+        path = CAD.parent / "nira_description/meshes/nira" / f"assembly_{name}.stl"
+        return np.fromfile(path, dtype=triangle, offset=84)["vertices"].reshape(-1, 3)
+
+    def test_torso_horns_move_with_bracket_bores(self):
+        # A correct link transform alone cannot detect disks baked into the torso STL.
+        torso = self.mesh_vertices("torso_servo")
+        coxa = self.mesh_vertices("coxa")
+        for joint in self.model.findall("joint"):
+            if not joint.get("name").endswith(("_coxa_joint", "head_yaw_joint")):
+                continue
+            link = joint.find("child").get("link")
+            pivot = transform(joint.find("origin"))
+            visual = transform(self.model.find(f"link[@name='{link}']/visual/origin"))
+            moving = coxa @ visual[:3, :3].T + 1000 * visual[:3, 3]
+            fixed = (torso - 1000 * pivot[:3, 3]) @ pivot[:3, :3]
+            for z in (0, 37):
+                with self.subTest(link=link, face=z):
+                    face = fixed[abs(fixed[:, 2] - z) < 0.001, :2]
+                    radii = np.linalg.norm(face, axis=1)
+                    self.assertFalse(np.any(abs(radii - 9.975) < 0.001))
+                    # The moving link must contain both concentric bore edges at
+                    # every screw, so they remain aligned at any joint angle.
+                    face = moving[abs(moving[:, 2] - z) < 0.001, :2]
+                    for centre in ((7, 0), (0, 7), (0, -7)):
+                        radii = np.linalg.norm(face - centre, axis=1)
+                        for radius in (1.5, 1.6):
+                            self.assertGreater(np.count_nonzero(abs(radii - radius) < 0.001), 20)
+
+    def test_exported_mesh_bounds_match_cad(self):
+        parts = {"coxa": self.coxa, "head": self.head}
+        for side in ("left", "right"):
+            parts[f"femur_{side}"] = assembly_femur.build_assembly(side)
+            parts[f"tibia_{side}"] = assembly_tibia.build_assembly(side)
+        for name, part in parts.items():
             with self.subTest(part=name):
-                path = CAD.parent / "nira_description/meshes/nira" / f"assembly_{name}.stl"
-                vertices = np.fromfile(path, dtype=triangle, offset=84)[
-                    "vertices"
-                ].reshape(-1, 3)
-                part = getattr(self, name)
+                vertices = self.mesh_vertices(name)
                 bounds = (part.location.inverse() * part).bounding_box()
                 np.testing.assert_allclose(
                     vertices.min(axis=0), tuple(bounds.min), atol=0.1
@@ -99,47 +127,35 @@ class NiraCadDescriptionTests(unittest.TestCase):
                 )
 
     def test_zero_and_articulated_meshes_match_cad(self):
-        # Drawing up is +Y (robot left), drawing right is +X (front).
-        names = {
-            "right_front": "right_down",
-            "right_mid": "center_down",
-            "right_back": "left_down",
-            "left_front": "right_up",
-            "left_mid": "center_up",
-            "left_back": "left_up",
-        }
         for angle in (0, 12):
             frames = link_transforms(self.model, angle)
-            for prefix, mount in names.items():
-                with self.subTest(angle=angle, leg=prefix):
-                    servo = (
-                        assembly_torso_with_servos.servo_location(
+            for module in (assembly_leg_left, assembly_leg_right):
+                for prefix, mount in module.MOUNTS.items():
+                    with self.subTest(angle=angle, leg=prefix):
+                        servo = assembly_torso_with_servos.servo_location(
                             torso_common.SERVO_CUTOUT_CONFIGS[mount]
+                        ) * self.servo
+                        leg = module.attach_leg(
+                            servo, coxa_angle=angle, femur_angle=-angle, tibia_angle=180 + angle
                         )
-                        * self.servo
-                    )
-                    servo.joints["rotation"].connect_to(
-                        self.coxa.joints["body_to_coxa_fixed"], angle=angle
-                    )
-                    self.coxa.joints["coxa_to_femur_fixed"].connect_to(
-                        self.femur.joints["femur_to_coxa_revolute"], angle=-angle % 360
-                    )
-                    self.femur.joints["femur_to_tibia_fixed"].connect_to(
-                        self.tibia.joints["tibia_to_femur_revolute"], angle=180 + angle
-                    )
-                    for segment in ("coxa", "femur", "tibia"):
-                        self.assert_mesh_placement(
-                            f"{prefix}_{segment}_link", getattr(self, segment), frames
+                        for segment, part in zip(("coxa", "femur", "tibia"), leg.children, strict=True):
+                            link = f"{prefix}_{segment}_link"
+                            self.assert_mesh_placement(link, part, frames)
+                            if segment == "coxa":
+                                continue
+                            mesh = self.model.find(f"link[@name='{link}']/visual/geometry/mesh")
+                            side = prefix.split("_")[0]
+                            self.assertEqual(Path(mesh.get("filename")).stem, f"assembly_{segment}_{side}")
+                        tibia = leg.children[2]
+                        foot = tibia.children[1]
+                        toe = foot.children[1]
+                        np.testing.assert_allclose(
+                            frames[f"{prefix}_foot"],
+                            cad_transform(
+                                tibia.location * foot.location * toe.location
+                            ),
+                            atol=1e-09,
                         )
-                    foot = self.tibia.children[1]
-                    toe = foot.children[1]
-                    np.testing.assert_allclose(
-                        frames[f"{prefix}_foot"],
-                        cad_transform(
-                            self.tibia.location * foot.location * toe.location
-                        ),
-                        atol=1e-09,
-                    )
             servo = (
                 assembly_torso_with_servos.servo_location(
                     torso_common.SERVO_CUTOUT_CONFIGS["head"]

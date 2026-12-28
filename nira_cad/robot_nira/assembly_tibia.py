@@ -19,43 +19,44 @@ import common.servo_feetech_hls3950m as servo_feetech_hls3950m
 
 from utils.ocp_utils import show
 
-from common.servo_feetech_hls3950m import build_model as build_servo
 
-# The foot extends along local X, unlike the femur's local Z length axis.
-TIBIA_ROLL = 180.0  # degrees about local X
-
-def build_assembly() -> Compound:
-    servo = build_servo()
+def build_assembly(side: str) -> Compound:
+    if side not in ("left", "right"):
+        raise ValueError(f"Unknown leg side {side!r}")
+    servo = servo_feetech_hls3950m.build_model()
     servo.color = COLOR_DARK_GRAY
-    foot_assembly = assembly_foot.build_assembly()
-
-    # The drawing origin is the centre of the mounting-hole pattern.
-    # The back plate's inner face rests on the servo's rear case flange.
-    rear = servo.joints["mount_rear"].location.position
-    foot_placed = Pos(rear.X, rear.Y + foot_common.THICKNESS, rear.Z) * Rot(X=90) * foot_assembly
+    # Swap the cheeks with the servo so each asymmetric hole pattern
+    # stays on its matching face. The toe still extends along local +X.
+    left = side == "left"
+    foot_assembly = assembly_foot.build_assembly(front_at_base=left)
+    if left:
+        pivot = Pos(Y=servo_feetech_hls3950m.HORN_MID_Y)
+        servo = pivot * Rot(Z=180) * pivot.inverse() * servo
+    mount = servo.joints["mount_front" if left else "mount_rear"].location.position
+    foot_placed = Pos(mount.X, mount.Y + foot_common.THICKNESS, mount.Z) * Rot(X=90) * foot_assembly
 
     # Roll around the midpoint between the horn faces at shaft height.
     # This swaps front and rear horns while keeping them seated in the bracket.
     horn_mid_y = servo_feetech_hls3950m.HORN_MID_Y
     roll_center = Pos(0, horn_mid_y, servo_feetech_hls3950m.HORN_Z_CTR)
-    roll = roll_center * Rot(TIBIA_ROLL, 0, 0) * roll_center.inverse()
+    roll = roll_center * Rot(X=180) * roll_center.inverse()
     servo = roll * servo
     foot_placed = roll * foot_placed
 
     foot_servo = Compound(children=[servo, foot_placed])
-    # The rear horn now occupies the original front mating face.
     RevoluteJoint("tibia_to_femur_revolute", foot_servo, axis=servo_feetech_hls3950m.HORN_AXIS)
     return foot_servo
 
 
 def main() -> None:
-    assembly = build_assembly()
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    (EXPORT_DIR / "stl").mkdir(parents=True, exist_ok=True)
-    (EXPORT_DIR / "step").mkdir(parents=True, exist_ok=True)
-    export_step(assembly, str(EXPORT_DIR / "step/assembly_tibia.step"))
-    export_stl(assembly, str(EXPORT_DIR / "stl/assembly_tibia.stl"))
-    show(assembly, name="assembly_tibia", clear=True)
+    for side in ("left", "right"):
+        assembly = build_assembly(side)
+        name = f"assembly_tibia_{side}"
+        for fmt, export in (("step", export_step), ("stl", export_stl)):
+            directory = EXPORT_DIR / fmt
+            directory.mkdir(parents=True, exist_ok=True)
+            export(assembly, str(directory / f"{name}.{fmt}"))
+        show(assembly, name=name, clear=True)
 
 
 if __name__ == "__main__":

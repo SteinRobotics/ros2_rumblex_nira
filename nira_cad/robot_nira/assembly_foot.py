@@ -27,7 +27,7 @@ from utils.colors import COLOR_CREAMY_WHITE, COLOR_WINE_RED, COLOR_DARK_GRAY, CO
 TARGET_HOLE_X = foot_back.FOOT_MOUNT_HOLES[0]["x"]
 TARGET_HOLE_Y = foot_back.FOOT_MOUNT_HOLES[0]["y"]
 
-def build_assembly() -> Compound:
+def build_assembly(*, front_at_base: bool = False) -> Compound:
     connection_part = foot_connection.build_model(foot_connection.build_surface())
     foot_front_part = foot_front.build_model(foot_front.build_surface())
     foot_back_part = foot_back.build_model(foot_back.build_surface())
@@ -56,13 +56,14 @@ def build_assembly() -> Compound:
     foot_front_part.label = "foot_front"
     foot_back_part.label = "foot_back"
     foot_outer_part.label = "foot_outer"
-    foot_back_placed = foot_back_part
+    top = Pos(Z=foot_back.THICKNESS + FOOT_SPACER_OVERALL_LENGTH)
+    foot_back_placed = top * foot_back_part if front_at_base else foot_back_part
     spacer_z = foot_back.THICKNESS + FOOT_SPACER_OVERALL_LENGTH / 2
     spacer_placed_parts = [
         Pos(hole["x"], hole["y"], spacer_z) * spacer_part
         for hole in foot_back.FOOT_MOUNT_HOLES
     ]
-    foot_front_placed = Pos(0, 0, foot_back.THICKNESS + FOOT_SPACER_OVERALL_LENGTH) * foot_front_part
+    foot_front_placed = foot_front_part if front_at_base else top * foot_front_part
     
     connection_placed = Pos(
         connection_offset_x,

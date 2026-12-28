@@ -311,16 +311,17 @@ def _screw_recesses():
         extrude(heads.sketch, amount=-0.45, mode=Mode.SUBTRACT)
 
 
-@lru_cache(maxsize=2)
-def _template(detail):
+@lru_cache(maxsize=4)
+def _template(detail, include_horns):
     if detail not in ("simplified", "detailed"):
         raise ValueError("Detail must be 'simplified' or 'detailed'")
     detailed = detail == "detailed"
     # Construct independently so nested builders do not add intermediate parts.
     components = [builder(detailed=detailed) for builder in (
         build_housing, build_front_cover, build_rear_cover, build_connectors,
-        build_front_horn, build_rear_horn,
     )]
+    if include_horns:
+        components.extend((build_front_horn(detailed=detailed), build_rear_horn(detailed=detailed)))
     with BuildPart() as model:
         insert(components)
         for y, inward, rows in ((FRONT_Y, 1, FRONT_ROWS), (REAR_Y, -1, REAR_ROWS)):
@@ -338,9 +339,9 @@ def _template(detail):
     return part
 
 
-def build_model(detail="simplified") -> Part:
-    """Return an independent servo instance with identical joints at either detail level."""
-    return _template(detail).moved(Rot())
+def build_model(detail="simplified", *, include_horns=True) -> Part:
+    """Omit the horns when the driven link carries them in an articulated assembly."""
+    return _template(detail, include_horns).moved(Rot())
 
 
 def main() -> None:

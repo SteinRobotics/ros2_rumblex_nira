@@ -4,7 +4,11 @@ import unittest
 from math import sqrt
 from build123d import Axis, Cylinder, GeomType, Pos, Vector
 from common import servo_feetech_hls3950m as servo
-from robot_nira import assembly_femur, assembly_torso, assembly_torso_with_servos, board_layout, foot_common, foot_connection, torso_layer_0, torso_layout
+from robot_nira import (
+    assembly_femur, assembly_leg_left, assembly_leg_right, assembly_torso,
+    assembly_torso_with_servos, board_layout, foot_common, foot_connection,
+    torso_common, torso_layer_0, torso_layout,
+)
 from common import bracket_bottom, bracket_side
 
 
@@ -70,16 +74,30 @@ class NiraMountingFrameTests(unittest.TestCase):
                 (center + across * x + Vector(0, y, 0), radius) for x, y, radius in pattern
             ])
 
+    def test_drive_horns_face_forward_on_all_six_legs(self):
+        mounts = set()
+        for module in (assembly_leg_left, assembly_leg_right):
+            for name, mount in module.MOUNTS.items():
+                with self.subTest(leg=name):
+                    mounts.add(mount)
+                    pose = assembly_torso_with_servos.servo_location(torso_common.SERVO_CUTOUT_CONFIGS[mount])
+                    leg = module.attach_leg(pose * servo.build_model(include_horns=False))
+                    for part in leg.children[1:]:
+                        horn = part.location * part.children[0].joints["horn_front"].location
+                        self.assertGreater(horn.z_axis.direction.X, 0.70)
+        self.assertEqual(mounts, set(torso_common.SERVO_CUTOUT_CONFIGS) - {"head"})
+
     def test_femur_plate_joint_seats_on_bottom_bracket(self):
-        femur = assembly_femur.build_assembly()
-        _, bottom, inclined = femur.children
-        mount = bottom.joints["plate_mount"].location
-        other = inclined.joints["plate_mount"].location
-        self.assertLess((mount.position - other.position).length, 1e-06)
-        self.assertGreater(
-            mount.z_axis.direction.dot(other.z_axis.direction), 1 - 1e-06
-        )
-        self.assertLess(bottom.distance_to(inclined), 1e-05)
+        for side in ("left", "right"):
+            femur = assembly_femur.build_assembly(side)
+            _, bottom, inclined = femur.children
+            mount = bottom.joints["plate_mount"].location
+            other = inclined.joints["plate_mount"].location
+            self.assertLess((mount.position - other.position).length, 1e-06)
+            self.assertGreater(
+                mount.z_axis.direction.dot(other.z_axis.direction), 1 - 1e-06
+            )
+            self.assertLess(bottom.distance_to(inclined), 1e-05)
         fresh = bracket_bottom.build_bracket()
         self.assertAlmostEqual(
             fresh.joints["servo_mount"].location.position.Z, servo.FRONT_HOLE_Z_LOW

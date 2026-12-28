@@ -15,7 +15,7 @@ from build123d import Compound, export_stl
 import robot_nira.assembly_torso_with_servos as assembly_torso_with_servos
 import robot_nira.assembly_coxa as assembly_coxa
 import robot_nira.assembly_head as assembly_head
-import robot_nira.assembly_leg as assembly_leg
+from robot_nira import assembly_leg_left, assembly_leg_right
 from utils.ocp_utils import show
 from ocp_vscode import save_screenshot
 
@@ -39,8 +39,8 @@ POSTURE_ANGLES = {
 }
 posture_femur, posture_tibia = POSTURE_ANGLES[POSTURE]
 
-ANGLE_LEG_FEMUR = assembly_leg.ANGLE_FEMUR - 90 + posture_femur
-ANGLE_LEG_TIBIA = assembly_leg.ANGLE_TIBIA - 90 + posture_tibia
+ANGLE_LEG_FEMUR = posture_femur
+ANGLE_LEG_TIBIA = -180 + posture_tibia
 ANGLE_HEAD_YAW = 0.0
 ANGLE_HEAD_PITCH = -60.0
 
@@ -60,14 +60,13 @@ def build_assembly() -> Compound:
     attach_head(servos["servo_head"], coxa_head, head, ANGLE_HEAD_YAW, ANGLE_HEAD_PITCH)
 
     legs = []
-    for name, servo in servos.items():
-        if name == "servo_head":
-            continue
-        leg = assembly_leg.attach_leg(
-            servo, femur_angle=ANGLE_LEG_FEMUR, tibia_angle=ANGLE_LEG_TIBIA
-        )
-        leg.label = name.replace("servo_", "leg_", 1)
-        legs.append(leg)
+    for module in (assembly_leg_left, assembly_leg_right):
+        for name, mount in module.MOUNTS.items():
+            leg = module.attach_leg(
+                servos[f"servo_{mount}"], femur_angle=ANGLE_LEG_FEMUR, tibia_angle=ANGLE_LEG_TIBIA
+            )
+            leg.label = f"leg_{name}"
+            legs.append(leg)
     return Compound(label="assembly_complete", children=[body, coxa_head, head, *legs])
 
 

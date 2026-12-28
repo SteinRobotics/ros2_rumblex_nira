@@ -68,7 +68,7 @@ def build_assembly() -> Compound:
     body = assembly_torso.build_assembly()
 
     # add servos
-    servo_part = servo_feetech_hls3950m.build_model()
+    servo_part = servo_feetech_hls3950m.build_model(include_horns=False)
     servo_part.color = COLOR_DARK_GRAY
 
     servo_instances = []

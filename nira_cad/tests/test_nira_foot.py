@@ -47,11 +47,15 @@ class NiraFootTests(unittest.TestCase):
                 self.assertAlmostEqual((self.outer & slot).volume, slot.volume)
 
     def test_outer_plate_clears_tibia_servo(self):
-        tibia = build_tibia()
-        servo, foot = tibia.children
-        outer = foot.location * foot.children[-1]
-        overlap = servo & outer
-        self.assertLess(overlap.volume if overlap else 0, 1e-06)
+        for side in ("left", "right"):
+            servo, foot = build_tibia(side).children
+            outer = foot.location * foot.children[-1]
+            overlap = servo & outer
+            self.assertLess(overlap.volume if overlap else 0, 1e-06)
+            for cheek in foot.children[2:4]:
+                placed = foot.location * cheek
+                self.assertLess(servo.distance_to(placed), 1e-6)
+                self.assertLess((servo & placed).volume, 1e-6)
 
     def test_mounting_pattern_is_retained(self):
         openings = [

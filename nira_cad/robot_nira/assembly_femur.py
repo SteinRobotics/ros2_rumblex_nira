@@ -19,10 +19,10 @@ from utils.ocp_utils import show
 
 from common import bracket_bottom
 
-# Turn the femur over about its length, keeping both horns seated in the coxa.
-FEMUR_ROLL = 180.0  # degrees about local Z
 
-def build_assembly() -> Compound:
+def build_assembly(side: str) -> Compound:
+    if side not in ("left", "right"):
+        raise ValueError(f"Unknown leg side {side!r}")
     servo = servo_feetech_hls3950m.build_model()
     servo.color = COLOR_DARK_GRAY
 
@@ -34,31 +34,32 @@ def build_assembly() -> Compound:
     inclined_bracket.color = COLOR_DARK_GRAY
     bracket_bottom_placed.joints["plate_mount"].connect_to(
         inclined_bracket.joints["plate_mount"])
-    inclined_placed = inclined_bracket
-
-    horn_mid_y = servo_feetech_hls3950m.HORN_MID_Y
-    roll = Pos(0, horn_mid_y, 0) * Rot(0, 0, FEMUR_ROLL) * Pos(0, -horn_mid_y, 0)
-    servo = roll * servo
-    bracket_bottom_placed = roll * bracket_bottom_placed
-    inclined_placed = roll * inclined_placed
+    # Keep the knee slope identical on both sides. Turn the left motor and
+    # its bottom bracket together, but turn only the inclined bracket on the right.
+    pivot_y = (servo_feetech_hls3950m.HORN_MID_Y if side == "left"
+               else bracket_bottom_placed.joints["plate_mount"].location.position.Y)
+    pivot = Pos(Y=pivot_y)
+    turn = pivot * Rot(Z=180) * pivot.inverse()
+    if side == "left":
+        servo = turn * servo
+        bracket_bottom_placed = turn * bracket_bottom_placed
+    inclined_placed = turn * inclined_bracket
 
     femur = Compound(children=[servo, bracket_bottom_placed, inclined_placed])
-    # The rear horn now occupies the original front mating face. Keep the
-    # incoming interface fixed; the tibia interface follows the rolled bracket.
     RevoluteJoint("femur_to_coxa_revolute", femur, axis=servo_feetech_hls3950m.HORN_AXIS)
     RigidJoint("femur_to_tibia_fixed", femur, inclined_placed.joints["fixed"].location)
     return femur
 
 
 def main() -> None:
-    assembly = build_assembly()
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    (EXPORT_DIR / "stl").mkdir(parents=True, exist_ok=True)
-    (EXPORT_DIR / "step").mkdir(parents=True, exist_ok=True)
-    export_step(assembly, str(EXPORT_DIR / "step/assembly_femur.step"))
-    export_stl(assembly, str(EXPORT_DIR / "stl/assembly_femur.stl"))
-
-    show(assembly, name="assembly_femur", clear=True)
+    for side in ("left", "right"):
+        assembly = build_assembly(side)
+        name = f"assembly_femur_{side}"
+        for fmt, export in (("step", export_step), ("stl", export_stl)):
+            directory = EXPORT_DIR / fmt
+            directory.mkdir(parents=True, exist_ok=True)
+            export(assembly, str(directory / f"{name}.{fmt}"))
+        show(assembly, name=name, clear=True)
 
 
 if __name__ == "__main__":

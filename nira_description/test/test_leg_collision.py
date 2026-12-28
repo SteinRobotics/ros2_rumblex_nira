@@ -31,16 +31,17 @@ class LegCollisionTests(unittest.TestCase):
                     self.assertAlmostEqual(axis[0] * dy - axis[1] * dx, 0, places=10)
 
     def test_femur_boxes_enclose_every_mesh_vertex(self):
-        for robot, expand in (('nira', expand_nira),):
-            with self.subTest(robot=robot):
-                link = expand(mesh=True).find("link[@name='right_mid_femur_link']")
+        model = expand_nira(mesh=True)
+        for side in ('left', 'right'):
+            with self.subTest(side=side):
+                link = model.find(f"link[@name='{side}_mid_femur_link']")
                 visual = link.find('visual/origin')
                 box = link.find('collision/origin')
                 center = values(box, 'xyz')
                 rotation = values(box, 'rpy')
                 axes = [rotate(unit, rotation) for unit in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
                 half = [d / 2 for d in values(link.find('collision/geometry/box'), 'size')]
-                data = (ROOT / f'meshes/{robot}/assembly_femur.stl').read_bytes()
+                data = (ROOT / f'meshes/nira/assembly_femur_{side}.stl').read_bytes()
                 count = struct.unpack_from('<I', data, 80)[0]
                 self.assertEqual(len(data), 84 + count * 50)
                 maxima = [0.0, 0.0, 0.0]
