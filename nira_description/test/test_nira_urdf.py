@@ -141,7 +141,7 @@ class NiraDescriptionTests(unittest.TestCase):
             for position in ('front', 'mid', 'back'):
                 prefix = f'{side}_{position}'
                 with self.subTest(leg=prefix):
-                    for segment in ('femur', 'tibia'):
+                    for segment in ('coxa', 'femur', 'tibia'):
                         link = model.find(f"link[@name='{prefix}_{segment}_link']")
                         mesh = link.find('visual/geometry/mesh')
                         self.assertEqual(mesh.get('filename'),

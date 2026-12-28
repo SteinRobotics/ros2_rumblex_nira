@@ -3,13 +3,17 @@
 from build123d import Compound, Pos, export_step
 
 from common import servo_feetech_hls3950m
-from robot_nira import EXPORT_DIR, assembly_coxa, assembly_torso_with_servos, torso_common
+from robot_nira import (
+    EXPORT_DIR, assembly_coxa, assembly_femur, assembly_tibia, assembly_torso_with_servos, torso_common,
+)
 from utils.ocp_utils import show
 
 
-def connect_leg(servo, femur, tibia, coxa_angle, femur_angle, tibia_angle) -> Compound:
+def connect_leg(servo, side, coxa_angle, femur_angle, tibia_angle) -> Compound:
     """Connect the three horn interfaces with angles in CAD degrees."""
-    coxa = assembly_coxa.build_assembly()
+    coxa = assembly_coxa.build_assembly(side)
+    femur = assembly_femur.build_assembly(side)
+    tibia = assembly_tibia.build_assembly(side)
     servo.joints["rotation"].connect_to(
         coxa.joints["body_to_coxa_fixed"], angle=coxa_angle % 360
     )

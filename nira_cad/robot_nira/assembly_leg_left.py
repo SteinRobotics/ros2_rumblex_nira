@@ -9,7 +9,7 @@ if __package__ in (None, ""):
 
 from build123d import Compound
 
-from robot_nira import assembly_femur, assembly_tibia, leg_common
+from robot_nira import leg_common
 
 MOUNTS = {
     "left_front": "right_up",
@@ -20,8 +20,7 @@ MOUNTS = {
 
 def attach_leg(servo, *, coxa_angle=0.0, femur_angle=0.0, tibia_angle=-180.0) -> Compound:
     return leg_common.connect_leg(
-        servo, assembly_femur.build_assembly("left"), assembly_tibia.build_assembly("left"),
-        coxa_angle, femur_angle, tibia_angle,
+        servo, "left", coxa_angle, femur_angle, tibia_angle,
     )
 
 

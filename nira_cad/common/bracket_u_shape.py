@@ -18,7 +18,7 @@ from build123d import (
 )
 
 from common import _bracket_feetech as sheet
-from common.servo_feetech_hls3950m import HORN_BOLT_RADIUS
+from common.servo_feetech_hls3950m import HORN_BOLT_RADIUS, HORN_CLEARANCE_D
 from common.export_utils import export_common_part
 from utils.ocp_utils import show
 
@@ -31,7 +31,6 @@ LEG_T = 2.0
 AXIS_DEPTH = 29.5  # inner bridge face to horn axis
 TIP_EXTENSION = 5.0
 SLOT_RADIUS = 4.0
-HORN_CLEARANCE_D = 3.2
 
 
 def leg_solid() -> Part:

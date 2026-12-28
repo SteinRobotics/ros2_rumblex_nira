@@ -140,7 +140,7 @@ def build_assembly(include_servo: bool = True) -> Compound:
     ``include_servo=False`` only when that pitch-servo solid is supplied by
     the parent assembly.
     """
-    servo = servo_feetech_hls3950m.build_model()
+    servo = servo_feetech_hls3950m.build_model(include_horns=False)
     servo.color = COLOR_DARK_GRAY
 
     bracket_side_placed = bracket_side.build_bracket()

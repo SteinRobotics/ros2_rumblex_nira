@@ -60,9 +60,9 @@
     <xacro:property name="case_offset" value="${0.00025 if side == 'right' else -0.00025}"/>
     <xacro:nira_joint name="${prefix}_coxa_joint" parent="base_link" child="${prefix}_coxa_link"
                       xyz="${xyz}" rpy="${rpy}" axis="0 0 1" lower="-60" upper="60"/>
-    <xacro:nira_link name="${prefix}_coxa_link" mesh="assembly_coxa"
+    <xacro:nira_link name="${prefix}_coxa_link" mesh="assembly_coxa_${side}"
                      xyz="0.0295 0 0.0185" rpy="-1.57079632679 0 1.57079632679"
-                     center="0.0303156926794 0 0.0170032120995" size="0.0706313853589 0.041 0.043993575801"
+                     center="0.0278281926794 0 0.0170032120995" size="0.0756063853589 0.041 0.043993575801"
                      mass="0.12" meshes="${meshes}" material="dark_gray"/>
     <xacro:nira_joint name="${prefix}_femur_joint" parent="${prefix}_coxa_link" child="${prefix}_femur_link"
                       xyz="0.0531313853589 -0.0185 0.00750642419903" rpy="1.57079632679 -0.510488321917 3.14159265359" axis="0 0 1" lower="-30" upper="90"/>
@@ -75,7 +75,7 @@
                       xyz="-0.0622813853589 0.010993575801 ${0.037 + case_offset}" rpy="-3.14159265359 0 2.63110433167" axis="0 0 -1" lower="-90" upper="90"/>
     <xacro:nira_link name="${prefix}_tibia_link" mesh="assembly_tibia_${side}"
                      xyz="-0.035 0 0.00425" rpy="1.57079632679 0 1.57079632679"
-                     center="0.0186025 0.03775 0.0185" size="0.057645 0.114 0.037"
+                     center="0.0186025 0.03775 ${0.0185 - case_offset}" size="0.057645 0.114 0.035"
                      mass="0.1" meshes="${meshes}" material="creamy_white"/>
     <!-- Frame at the centre of the CAD rubber toe; its solid is in the tibia mesh. -->
     <joint name="${prefix}_foot_joint" type="fixed">
@@ -111,9 +111,10 @@
     <!-- The flipped joint frame needs -Z for positive yaw about torso +Z. -->
     <xacro:nira_joint name="head_yaw_joint" parent="base_link" child="head_yaw_link"
                       xyz="0.140175 0 ${torso_horn_z}" rpy="3.14159265359 0 0" axis="0 0 -1" lower="-30" upper="30"/>
-    <xacro:nira_link name="head_yaw_link" mesh="assembly_coxa"
+    <!-- Pitch servo has its drive horn on the same side as the right femur. -->
+    <xacro:nira_link name="head_yaw_link" mesh="assembly_coxa_right"
                      xyz="0.0295 0 0.0185" rpy="-1.57079632679 0 1.57079632679"
-                     center="0.0303156926794 0 0.0170032120995" size="0.0706313853589 0.041 0.043993575801"
+                     center="0.0278281926794 0 0.0170032120995" size="0.0756063853589 0.041 0.043993575801"
                      mass="0.12" meshes="${meshes}" material="dark_gray"/>
 
     <xacro:nira_joint name="head_pitch_joint" parent="head_yaw_link" child="head_pitch_link"

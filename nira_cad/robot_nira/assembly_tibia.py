@@ -7,23 +7,18 @@ if __package__ in (None, ""):
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from robot_nira import EXPORT_DIR
+from build123d import Compound, Pos, RevoluteJoint, Rot
 
-from build123d import Compound, Pos, Rot, export_step, export_stl, RevoluteJoint
-
+from common import servo_feetech_hls3950m
+from robot_nira import assembly_foot, foot_common
+from common.export_utils import export_sides
 from utils.colors import COLOR_DARK_GRAY
-
-import robot_nira.assembly_foot as assembly_foot
-import robot_nira.foot_common as foot_common
-import common.servo_feetech_hls3950m as servo_feetech_hls3950m
-
-from utils.ocp_utils import show
 
 
 def build_assembly(side: str) -> Compound:
     if side not in ("left", "right"):
         raise ValueError(f"Unknown leg side {side!r}")
-    servo = servo_feetech_hls3950m.build_model()
+    servo = servo_feetech_hls3950m.build_model(include_horns=False)
     servo.color = COLOR_DARK_GRAY
     # Swap the cheeks with the servo so each asymmetric hole pattern
     # stays on its matching face. The toe still extends along local +X.
@@ -48,16 +43,5 @@ def build_assembly(side: str) -> Compound:
     return foot_servo
 
 
-def main() -> None:
-    for side in ("left", "right"):
-        assembly = build_assembly(side)
-        name = f"assembly_tibia_{side}"
-        for fmt, export in (("step", export_step), ("stl", export_stl)):
-            directory = EXPORT_DIR / fmt
-            directory.mkdir(parents=True, exist_ok=True)
-            export(assembly, str(directory / f"{name}.{fmt}"))
-        show(assembly, name=name, clear=True)
-
-
 if __name__ == "__main__":
-    main()
+    export_sides("assembly_tibia", build_assembly)

@@ -118,12 +118,17 @@ class NiraHeadTests(unittest.TestCase):
         )
 
         body = assembly_torso_with_servos.build_assembly()
-        yaw = assembly_coxa.build_assembly()
+        yaw = assembly_coxa.build_assembly("right")
         mounted_head = head.build_assembly()
         servo = next((part for part in body.children if part.label == "servo_head"))
         assembly_complete.attach_head(
             servo, yaw, mounted_head, assembly_complete.ANGLE_HEAD_YAW, assembly_complete.ANGLE_HEAD_PITCH
         )
+        case = mounted_head.location * mounted_head.children[0]
+        for disk in yaw.children[-2:]:
+            horn = yaw.location * disk
+            self.assertLess(horn.distance_to(case), 1e-6)
+            self.assertLess((horn & case).volume, 1e-6)
         chassis = body.children[0]
         lidar = next(
             (part for part in chassis.children if part.label == "lidar_ydlidar_tmini")

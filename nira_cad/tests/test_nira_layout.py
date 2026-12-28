@@ -87,10 +87,22 @@ class NiraMountingFrameTests(unittest.TestCase):
                         self.assertGreater(horn.z_axis.direction.X, 0.70)
         self.assertEqual(mounts, set(torso_common.SERVO_CUTOUT_CONFIGS) - {"head"})
 
+    def test_inclined_horns_seat_on_articulated_servo_cases(self):
+        for module in (assembly_leg_left, assembly_leg_right):
+            leg = module.attach_leg(servo.build_model(include_horns=False),
+                                    coxa_angle=31, femur_angle=-20, tibia_angle=165)
+            coxa, femur, tibia = leg.children
+            for parent, child in ((coxa, femur), (femur, tibia)):
+                case = child.location * child.children[0]
+                for disk in parent.children[-2:]:
+                    horn = parent.location * disk
+                    self.assertLess(horn.distance_to(case), 1e-6)
+                    self.assertLess((horn & case).volume, 1e-6)
+
     def test_femur_plate_joint_seats_on_bottom_bracket(self):
         for side in ("left", "right"):
             femur = assembly_femur.build_assembly(side)
-            _, bottom, inclined = femur.children
+            _, bottom, inclined = femur.children[:3]
             mount = bottom.joints["plate_mount"].location
             other = inclined.joints["plate_mount"].location
             self.assertLess((mount.position - other.position).length, 1e-06)

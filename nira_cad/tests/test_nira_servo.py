@@ -2,7 +2,7 @@
 
 import unittest
 
-from common import bracket_bottom, bracket_side, bracket_u_shape, servo_feetech_hls3950m as servo
+from common import bracket_bottom, bracket_inclined, bracket_side, bracket_u_shape, servo_feetech_hls3950m as servo
 
 
 class ServoTests(unittest.TestCase):
@@ -62,6 +62,19 @@ class ServoTests(unittest.TestCase):
         self.assertFalse(bracket.is_inside((0, 0, 1)))
         for x in (-10, 10):
             self.assertTrue(bracket.is_inside((x, 0, 1)))
+
+    def test_inclined_ears_clear_m3_screws_and_seat_both_horn_orientations(self):
+        bracket = bracket_inclined.build_bracket()
+        self.assertTrue(bracket.is_valid)
+        self.assertEqual(len(bracket.solids()), 1)
+        for x in (-19.5, 19.5):
+            for y, z in ((-7, 12.5), (7, 12.5), (0, 5.5), (0, 19.5)):
+                self.assertFalse(bracket.is_inside((x, y + 1.55, z)))
+                self.assertTrue(bracket.is_inside((x, y + 1.65, z)))
+        for front_at_mount in (True, False):
+            for disk in servo.bracket_horns(bracket, front_at_mount=front_at_mount):
+                self.assertAlmostEqual(bracket.distance_to(disk), 0)
+                self.assertAlmostEqual((bracket & disk).volume, 0)
 
     def test_sockets_and_optional_cable_envelopes(self):
         for detail in ("simplified", "detailed"):

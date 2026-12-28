@@ -39,6 +39,7 @@ HORN_BACK_FACE_Y = BODY_Y + 3.75
 HORN_MID_Y = (HORN_FRONT_FACE_Y + HORN_BACK_FACE_Y) / 2
 HORN_R = 19.95 / 2
 HORN_BOLT_RADIUS = 7.0
+HORN_CLEARANCE_D = 3.2  # Assumed M3 clearance in mating brackets
 HORN_FRONT_Y, HORN_BACK_Y = 4.5, 3.1
 FRONT_HUB_END = HORN_FRONT_FACE_Y + HORN_FRONT_Y
 REAR_HUB_END = HORN_BACK_FACE_Y - HORN_BACK_Y
@@ -264,6 +265,19 @@ def build_front_horn(*, detailed=False):
 
 def build_rear_horn(*, detailed=False):
     return _horn(False, detailed)
+
+
+def bracket_horns(bracket, *, front_at_mount: bool):
+    """Seat both disks on the bracket. Its fixed frame points into the gap."""
+    mount = bracket.joints["fixed"].location
+    if not front_at_mount:
+        mount = mount * Pos(Z=HORN_BACK_FACE_Y - HORN_FRONT_FACE_Y) * Rot(X=180)
+    pose = mount * Rot(X=90) * Pos(0, -HORN_FRONT_FACE_Y, -HORN_Z_CTR)
+    front = pose * build_front_horn()
+    rear = pose * build_rear_horn()
+    front.label, rear.label = "horn_front", "horn_rear"
+    front.color = rear.color = COLOR_DARK_GRAY
+    return front, rear
 
 
 def build_connectors(*, detailed=False):

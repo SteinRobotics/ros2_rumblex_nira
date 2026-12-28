@@ -17,7 +17,6 @@ import robot_nira.assembly_coxa as assembly_coxa
 import robot_nira.assembly_head as assembly_head
 from robot_nira import assembly_leg_left, assembly_leg_right
 from utils.ocp_utils import show
-from ocp_vscode import save_screenshot
 
 OCVSCODE_SCREENSHOT = True
 
@@ -55,7 +54,7 @@ def attach_head(servo, yaw_bracket, head, yaw, pitch):
 def build_assembly() -> Compound:
     body = assembly_torso_with_servos.build_assembly()
     servos = {child.label: child for child in body.children if child.label.startswith("servo_")}
-    coxa_head = assembly_coxa.build_assembly()
+    coxa_head = assembly_coxa.build_assembly("right")
     head = assembly_head.build_assembly()
     attach_head(servos["servo_head"], coxa_head, head, ANGLE_HEAD_YAW, ANGLE_HEAD_PITCH)
 
@@ -78,6 +77,7 @@ def main() -> None:
     show(assembly, name="assembly_complete", clear=True)
 
     if OCVSCODE_SCREENSHOT:
+        from ocp_vscode import save_screenshot
         save_screenshot(str(EXPORT_DIR / "assembly_complete.png"))
 
 

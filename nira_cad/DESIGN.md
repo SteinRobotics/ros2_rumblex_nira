@@ -7,7 +7,7 @@ suite concurrently with another heavy workload.
 ## HLS3950M servo
 
 `common/servo_feetech_hls3950m.py` builds one solid in millimetres. Assemblies
-use `build_model()` for the simplified version. `build_model("detailed")` adds
+use `build_model(include_horns=False)` for the case. `build_model("detailed")` adds
 chamfers, four recessed screw drives, a schematic 25-tooth spline and six
 connector pins. The individual horns are also available through
 `build_front_horn(detailed=True)` and `build_rear_horn(detailed=True)`.
@@ -47,6 +47,13 @@ uses the central nine-hole pattern from the other brackets. Verify its
 pattern and these dimensions before fabrication. The model preserves the
 37 mm gap between ears and the 29.5 mm horn-axis offset from the inner
 bridge face to retain Nira's joint positions.
+
+The inclined bracket keeps its 42 and 28 mm edge heights, Ø8 mm closed
+centre bore and four ear holes on the HLS3950M's Ø14 mm bolt circle.
+The fitted bridge still has Ø2 mm holes. Feetech specifies the four M3
+threads on the horn, but the kit photo does not establish a separate
+inclined bracket profile. Verify the assumed Ø3.2 mm ear clearances
+and bridge pattern against the part before fabrication.
 
 `common/bracket_bottom.py` and `common/bracket_side.py` build the brackets
 in the servo frame. They share the bend and hole geometry in
@@ -215,7 +222,7 @@ either side. The left tibia swaps the front and back foot plates to keep
 each laser-cut hole pattern against the matching servo face. The case
 centre is 0.25 mm off the horn midpoint, so reversing a servo shifts the
 case by 0.5 mm. The URDF accounts for this at the knee and toe and uses
-separate left and right femur and tibia meshes.
+separate left and right coxa, femur and tibia meshes.
 
 ### Nira URDF descriptions
 
@@ -238,10 +245,21 @@ decrease the corresponding CAD connection angles. Other joints increase
 their CAD angles. With +X forward and +Z up, `right_*` is the −Y side,
 which corresponds to the lower half of the CAD drawing.
 
-The torso STL carries the seven fixed servo cases. Both horn disks belong
-to the moving coxa STL, including the identical bracket used for head yaw.
-This keeps the three screw holes in each ear aligned throughout rotation.
-Standalone servo models include both horns by default.
+Each horn pair belongs to the link carrying its bracket. The standalone
+servo model includes both disks by default. In the articulated model the
+two disks have different hub depths, so the mesh must also match the
+orientation of the servo in the adjacent link.
+
+| Servo case | Link carrying both disks |
+| --- | --- |
+| Torso leg servo | Coxa, straight bracket |
+| Femur servo | Coxa, inclined bracket |
+| Tibia servo | Femur, inclined bracket |
+| Head yaw servo | Head yaw, straight bracket |
+| Head pitch servo | Head yaw, inclined bracket |
+
+Head yaw uses the right coxa mesh because the drive side matches.
+The torso, tibia and head pitch meshes contain no horn disks.
 
 The torso STL includes the mounted T-mini and boards; `lidar_link` is at the
 scan centre and `imu_link` follows the BNO055 board placement. The separate

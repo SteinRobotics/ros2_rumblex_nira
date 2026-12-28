@@ -7,23 +7,17 @@ if __package__ in (None, ""):
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from robot_nira import EXPORT_DIR
+from build123d import Compound, Pos, RevoluteJoint, RigidJoint, Rot
 
-from build123d import Compound, Pos, Rot, export_step, export_stl, RevoluteJoint, RigidJoint
-
-
+from common import bracket_bottom, bracket_inclined, servo_feetech_hls3950m
+from common.export_utils import export_sides
 from utils.colors import COLOR_DARK_GRAY
-import common.servo_feetech_hls3950m as servo_feetech_hls3950m
-import common.bracket_inclined as bracket_inclined
-from utils.ocp_utils import show
-
-from common import bracket_bottom
 
 
 def build_assembly(side: str) -> Compound:
     if side not in ("left", "right"):
         raise ValueError(f"Unknown leg side {side!r}")
-    servo = servo_feetech_hls3950m.build_model()
+    servo = servo_feetech_hls3950m.build_model(include_horns=False)
     servo.color = COLOR_DARK_GRAY
 
     bracket_bottom_placed = bracket_bottom.build_bracket()
@@ -45,22 +39,14 @@ def build_assembly(side: str) -> Compound:
         bracket_bottom_placed = turn * bracket_bottom_placed
     inclined_placed = turn * inclined_bracket
 
-    femur = Compound(children=[servo, bracket_bottom_placed, inclined_placed])
+    femur = Compound(children=[
+        servo, bracket_bottom_placed, inclined_placed,
+        *servo_feetech_hls3950m.bracket_horns(inclined_placed, front_at_mount=side == "left"),
+    ])
     RevoluteJoint("femur_to_coxa_revolute", femur, axis=servo_feetech_hls3950m.HORN_AXIS)
     RigidJoint("femur_to_tibia_fixed", femur, inclined_placed.joints["fixed"].location)
     return femur
 
 
-def main() -> None:
-    for side in ("left", "right"):
-        assembly = build_assembly(side)
-        name = f"assembly_femur_{side}"
-        for fmt, export in (("step", export_step), ("stl", export_stl)):
-            directory = EXPORT_DIR / fmt
-            directory.mkdir(parents=True, exist_ok=True)
-            export(assembly, str(directory / f"{name}.{fmt}"))
-        show(assembly, name=name, clear=True)
-
-
 if __name__ == "__main__":
-    main()
+    export_sides("assembly_femur", build_assembly)
