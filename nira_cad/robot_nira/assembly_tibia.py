@@ -31,24 +31,12 @@ def build_assembly() -> Compound:
 
     # The drawing origin is the centre of the mounting-hole pattern.
     # The back plate's inner face rests on the servo's rear case flange.
-    foot_placed = (
-        Pos(
-            0,
-            servo_feetech_hls3950m.BODY_Y + servo_feetech_hls3950m.CASE_FLANGE_THICKNESS + foot_common.THICKNESS,
-            (servo_feetech_hls3950m.HOLE_Z_LOW + servo_feetech_hls3950m.HOLE_Z_HIGH) / 2,
-        )
-        * Rot(90, 0, 0)
-        * foot_assembly
-    )
+    rear = servo.joints["mount_rear"].location.position
+    foot_placed = Pos(rear.X, rear.Y + foot_common.THICKNESS, rear.Z) * Rot(X=90) * foot_assembly
 
     # Roll around the midpoint between the horn faces at shaft height.
     # This swaps front and rear horns while keeping them seated in the bracket.
-    back_horn_face_y = (
-        servo_feetech_hls3950m.BODY_Y
-        + servo_feetech_hls3950m.HORN_DISTANCE_TO_BODY
-        + servo_feetech_hls3950m.HORN_BACK_Y
-    )
-    horn_mid_y = (servo_feetech_hls3950m.HORN_FRONT_FACE_Y + back_horn_face_y) / 2
+    horn_mid_y = servo_feetech_hls3950m.HORN_MID_Y
     roll_center = Pos(0, horn_mid_y, servo_feetech_hls3950m.HORN_Z_CTR)
     roll = roll_center * Rot(TIBIA_ROLL, 0, 0) * roll_center.inverse()
     servo = roll * servo

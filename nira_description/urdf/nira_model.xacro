@@ -4,15 +4,17 @@
   <xacro:include filename="$(find nira_description)/urdf/ros2_control.xacro"/>
   <xacro:arg name="use_sim" default="false"/>
 
-  <!-- CAD registration from cad/robot_nira, in metres/radians.
+  <!-- CAD registration from nira_cad/robot_nira, in metres/radians.
        base_link is the CAD origin, +X forward, +Z up. Side names follow
        the torso convention: right_* is -Y, left_* is +Y. Joint frames follow CAD horn frames.
        Zero pose is assembly_complete's standing pose: CAD coxa/femur/tibia
        angles 0/0/-180 degrees and head yaw/pitch 0/-60 degrees.
-       Positive joint angles increase the corresponding CAD angle.
+       Positive femur and head yaw angles decrease the CAD connection angle. Other axes increase it.
        Meshes are native millimetre exports; only visuals use their geometry.
        Collision boxes are CAD envelopes. Masses, limits and dynamics are
        provisional estimates, not measured Nira hardware parameters. -->
+  <xacro:property name="torso_horn_z" value="0.0555"/>
+
   <xacro:macro name="nira_link" params="name mesh xyz rpy center size mass meshes material visual_center:='' visual_size:='' box_rpy:='0 0 0'">
     <xacro:property name="dims" value="${[float(v) for v in size.split()]}"/>
     <link name="${name}">
@@ -57,20 +59,20 @@
                       xyz="${xyz}" rpy="${rpy}" axis="0 0 1" lower="-60" upper="60"/>
     <xacro:nira_link name="${prefix}_coxa_link" mesh="assembly_coxa"
                      xyz="0.0295 0 0.0185" rpy="-1.57079632679 0 1.57079632679"
-                     center="0.0265656926794 0 0.0170032120995" size="0.0781313853589 0.041 0.043993575801"
+                     center="0.0303156926794 0 0.0170032120995" size="0.0706313853589 0.041 0.043993575801"
                      mass="0.12" meshes="${meshes}" material="dark_gray"/>
     <xacro:nira_joint name="${prefix}_femur_joint" parent="${prefix}_coxa_link" child="${prefix}_femur_link"
                       xyz="0.0531313853589 -0.0185 0.00750642419903" rpy="1.57079632679 -0.510488321917 3.14159265359" axis="0 0 1" lower="-30" upper="90"/>
     <!-- Box X follows the hip-to-knee line; bounds include 0.1 mm per face. -->
     <xacro:nira_link name="${prefix}_femur_link" mesh="assembly_femur"
                      xyz="-0.035 0 0.00425" rpy="1.57079632679 0 1.57079632679"
-                     center="-0.0320261268566 0.00185588923144 0.0182498428822" size="0.0879628923252 0.0357709275122 0.0412000014305" box_rpy="0 0 -0.174666988288"
+                     center="-0.03219754 0.00161207 0.01825" size="0.087712 0.035226 0.0412" box_rpy="0 0 -0.1747149120198"
                      mass="0.12" meshes="${meshes}" material="dark_gray"/>
     <xacro:nira_joint name="${prefix}_tibia_joint" parent="${prefix}_femur_link" child="${prefix}_tibia_link"
-                      xyz="-0.0622813634428 0.0109904942059 0.0367498422486" rpy="-3.14159265359 0 2.63110433167" axis="0 0 -1" lower="-90" upper="90"/>
+                      xyz="-0.0622813853589 0.010993575801 0.03675" rpy="-3.14159265359 0 2.63110433167" axis="0 0 -1" lower="-90" upper="90"/>
     <xacro:nira_link name="${prefix}_tibia_link" mesh="assembly_tibia"
                      xyz="-0.035 0 0.00425" rpy="1.57079632679 0 1.57079632679"
-                     center="0.0187125 0.03775 0.0185" size="0.057425 0.114 0.037"
+                     center="0.0186025 0.03775 0.0185" size="0.057645 0.114 0.037"
                      mass="0.1" meshes="${meshes}" material="creamy_white"/>
     <!-- Frame at the centre of the CAD rubber toe; its solid is in the tibia mesh. -->
     <joint name="${prefix}_foot_joint" type="fixed">
@@ -96,26 +98,26 @@
     <xacro:nira_link name="base_link" mesh="assembly_torso_servo" xyz="0 0 0" rpy="0 0 0"
                      visual_center="0 0 0.031" visual_size="0.270 0.190 0.072"
                      center="0 0 0.05" size="0.270 0.190 0.110" mass="0.8" meshes="${meshes}" material="creamy_white"/>
-    <xacro:nira_leg prefix="left_front" xyz="0.11476587931 0.0697658793104 0.0525" rpy="3.14159265359 0 0.785398163397" meshes="${meshes}"/>
-    <xacro:nira_leg prefix="left_mid" xyz="0 0.095175 0.0525" rpy="3.14159265359 0 1.57079632679" meshes="${meshes}"/>
-    <xacro:nira_leg prefix="left_back" xyz="-0.11476587931 0.0697658793104 0.0525" rpy="3.14159265359 0 2.35619449019" meshes="${meshes}"/>
-    <xacro:nira_leg prefix="right_front" xyz="0.11476587931 -0.0697658793104 0.0525" rpy="3.14159265359 0 -0.785398163397" meshes="${meshes}"/>
-    <xacro:nira_leg prefix="right_mid" xyz="0 -0.095175 0.0525" rpy="3.14159265359 0 -1.57079632679" meshes="${meshes}"/>
-    <xacro:nira_leg prefix="right_back" xyz="-0.11476587931 -0.0697658793104 0.0525" rpy="-3.14159265359 0 -2.35619449019" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="left_front" xyz="0.11476587931 0.0697658793104 ${torso_horn_z}" rpy="3.14159265359 0 0.785398163397" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="left_mid" xyz="0 0.095175 ${torso_horn_z}" rpy="3.14159265359 0 1.57079632679" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="left_back" xyz="-0.11476587931 0.0697658793104 ${torso_horn_z}" rpy="3.14159265359 0 2.35619449019" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="right_front" xyz="0.11476587931 -0.0697658793104 ${torso_horn_z}" rpy="3.14159265359 0 -0.785398163397" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="right_mid" xyz="0 -0.095175 ${torso_horn_z}" rpy="3.14159265359 0 -1.57079632679" meshes="${meshes}"/>
+    <xacro:nira_leg prefix="right_back" xyz="-0.11476587931 -0.0697658793104 ${torso_horn_z}" rpy="-3.14159265359 0 -2.35619449019" meshes="${meshes}"/>
 
     <!-- The flipped joint frame needs -Z for positive yaw about torso +Z. -->
     <xacro:nira_joint name="head_yaw_joint" parent="base_link" child="head_yaw_link"
-                      xyz="0.140175 0 0.0525" rpy="3.14159265359 0 0" axis="0 0 -1" lower="-30" upper="30"/>
+                      xyz="0.140175 0 ${torso_horn_z}" rpy="3.14159265359 0 0" axis="0 0 -1" lower="-30" upper="30"/>
     <xacro:nira_link name="head_yaw_link" mesh="assembly_coxa"
                      xyz="0.0295 0 0.0185" rpy="-1.57079632679 0 1.57079632679"
-                     center="0.0265656926794 0 0.0170032120995" size="0.0781313853589 0.041 0.043993575801"
+                     center="0.0303156926794 0 0.0170032120995" size="0.0706313853589 0.041 0.043993575801"
                      mass="0.12" meshes="${meshes}" material="dark_gray"/>
 
     <xacro:nira_joint name="head_pitch_joint" parent="head_yaw_link" child="head_pitch_link"
                       xyz="0.0531313853589 -0.0185 0.00750642419903" rpy="1.57079632679 -1.55768587311 -3.14159265359" axis="0 0 -1" lower="-20" upper="20"/>
     <xacro:nira_link name="head_pitch_link" mesh="assembly_head"
                      xyz="-0.035 0 0.00425" rpy="1.57079632679 0 1.57079632679"
-                     center="-0.0122000005383 0.0226182043846 0.0187537674652" size="0.054 0.0702364087692 0.07"
+                     center="-0.0122 0.0226882 0.01875" size="0.054 0.0700964 0.07"
                      mass="0.15" meshes="${meshes}" material="dark_gray"/>
 
     <!-- T-mini scan centre: assembly_torso + lidar_ydlidar_tmini.SCAN_HEIGHT.

@@ -9,7 +9,7 @@ if __package__ in (None, ""):
 
 from robot_nira import EXPORT_DIR
 
-from build123d import Compound, Pos, Rot, export_step, export_stl, RigidJoint
+from build123d import Compound, Pos, Rot, export_stl, RigidJoint
 
 
 from utils.colors import COLOR_DARK_GRAY
@@ -52,7 +52,6 @@ def main() -> None:
     assembly = build_assembly()
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     (EXPORT_DIR / "stl").mkdir(parents=True, exist_ok=True)
-    # export_step(assembly, str(EXPORT_DIR / "step/assembly_coxa.step"))
     export_stl(assembly, str(EXPORT_DIR / "stl/assembly_coxa.stl"))
     show(assembly, name="assembly_coxa", clear=True)
 

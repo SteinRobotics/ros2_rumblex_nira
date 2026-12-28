@@ -13,12 +13,12 @@ from scipy.spatial.transform import Rotation
 CAD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CAD))
 spec = importlib.util.spec_from_file_location(
-    "description_checks", CAD.parent / "test/test_nira_urdf.py"
+    "description_checks", CAD.parent / "nira_description/test/test_nira_urdf.py"
 )
 description = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(description)
 from robot_nira import assembly_coxa, assembly_femur, assembly_head, assembly_torso_with_servos
-from robot_nira import assembly_tibia
+from robot_nira import assembly_complete, assembly_tibia
 from robot_nira import torso_common
 from common import servo_feetech_hls3950m
 
@@ -85,7 +85,7 @@ class NiraCadDescriptionTests(unittest.TestCase):
         )
         for name in ("coxa", "femur", "tibia", "head"):
             with self.subTest(part=name):
-                path = CAD.parent / "meshes/nira" / f"assembly_{name}.stl"
+                path = CAD.parent / "nira_description/meshes/nira" / f"assembly_{name}.stl"
                 vertices = np.fromfile(path, dtype=triangle, offset=84)[
                     "vertices"
                 ].reshape(-1, 3)
@@ -99,13 +99,14 @@ class NiraCadDescriptionTests(unittest.TestCase):
                 )
 
     def test_zero_and_articulated_meshes_match_cad(self):
+        # Drawing up is +Y (robot left), drawing right is +X (front).
         names = {
-            "right_front": "right_up",
-            "right_mid": "center_up",
-            "right_back": "left_up",
-            "left_front": "right_down",
-            "left_mid": "center_down",
-            "left_back": "left_down",
+            "right_front": "right_down",
+            "right_mid": "center_down",
+            "right_back": "left_down",
+            "left_front": "right_up",
+            "left_mid": "center_up",
+            "left_back": "left_up",
         }
         for angle in (0, 12):
             frames = link_transforms(self.model, angle)
@@ -145,12 +146,7 @@ class NiraCadDescriptionTests(unittest.TestCase):
                 )
                 * self.servo
             )
-            servo.joints["rotation"].connect_to(
-                self.coxa.joints["body_to_coxa_fixed"], angle=angle
-            )
-            self.coxa.joints["coxa_to_femur_fixed"].connect_to(
-                self.head.joints["pitch"], angle=300 + angle
-            )
+            assembly_complete.attach_head(servo, self.coxa, self.head, angle, -60 + angle)
             self.assert_mesh_placement("head_yaw_link", self.coxa, frames)
             self.assert_mesh_placement("head_pitch_link", self.head, frames)
 

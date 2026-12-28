@@ -11,7 +11,7 @@ if __package__ in (None, ""):
 import math
 from robot_nira import EXPORT_DIR
 
-from build123d import Compound, Pos, Rot, export_step, export_stl
+from build123d import Compound, Pos, Rot, export_stl
 
 from robot_nira.board_layout import Placement, BOARD_MOUNTS
 from robot_nira import torso_layout
@@ -23,17 +23,10 @@ import robot_nira.torso_common as torso_common
 import common.servo_feetech_hls3950m as servo_feetech_hls3950m
 
 
-servo_by_name = {}
-
-# Z height of the servo local origin so that:
-#   front horn (local Y < 0) sits inside body layer 2
-#   back  horn (local Y > BODY_Y) sits inside body layer 1
-SERVO_Z = torso_layout.LAYER_2_CENTER - (
-    servo_feetech_hls3950m.HORN_FRONT_Y / 2 + servo_feetech_hls3950m.HORN_DISTANCE_TO_BODY
-)
-# Midpoint of the two M2 hole rows along the servo's local Z axis.
-# Used to centre the servo over the body-layer cutout.
-SERVO_Z_MID = (servo_feetech_hls3950m.HOLE_Z_LOW + servo_feetech_hls3950m.HOLE_Z_HIGH) / 2
+# Fitted chassis datum measured from the front flange. Accessory hub length
+# must not change the servo location in the existing laser-cut stack.
+SERVO_Z = torso_layout.LAYER_2_CENTER + servo_feetech_hls3950m.FRONT_Y - 1.0
+SERVO_Z_MID = servo_feetech_hls3950m.DRAWING_Z
 
 
 def servo_location(config: torso_common.ServoCutoutConfig, z: float = SERVO_Z):
@@ -72,9 +65,6 @@ def place_board(board_module, placement: Placement):
 
 
 def build_assembly() -> Compound:
-    # This module-level mapping is a convenience for parent assemblies.  Do
-    # not retain instances from an earlier build.
-    servo_by_name.clear()
     body = assembly_torso.build_assembly()
 
     # add servos
@@ -86,7 +76,6 @@ def build_assembly() -> Compound:
         instance = servo_location(config) * servo_part
         instance.label = f"servo_{name}"
         servo_instances.append(instance)
-        servo_by_name[f"servo_{name}"] = instance
 
     # add pcbs
     boards = [place_board(mount.module, mount.placement) for mount in BOARD_MOUNTS]
@@ -105,7 +94,6 @@ def main() -> None:
     assembly = build_assembly()
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     (EXPORT_DIR / "stl").mkdir(parents=True, exist_ok=True)
-    # export_step(assembly, str(EXPORT_DIR / "step/assembly_torso_servo.step"))
     export_stl(assembly, str(EXPORT_DIR / "stl/assembly_torso_servo.stl"))
     show(assembly, name="assembly_torso_servo", clear=True)
 

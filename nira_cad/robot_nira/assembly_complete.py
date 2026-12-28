@@ -10,8 +10,7 @@ if __package__ in (None, ""):
 
 from robot_nira import EXPORT_DIR
 
-from build123d import Compound
-from common.export_utils import export_stl_ignoring_degenerate_faces
+from build123d import Compound, export_stl
 
 import robot_nira.assembly_torso_with_servos as assembly_torso_with_servos
 import robot_nira.assembly_coxa as assembly_coxa
@@ -46,17 +45,19 @@ ANGLE_HEAD_YAW = 0.0
 ANGLE_HEAD_PITCH = -60.0
 
 
+def attach_head(servo, yaw_bracket, head, yaw, pitch):
+    """Use torso +Z for positive yaw and the CAD pitch angle, both in degrees."""
+    # The servo's local rotation axis points down in the mounted torso.
+    servo.joints["rotation"].connect_to(yaw_bracket.joints["body_to_coxa_fixed"], angle=-yaw % 360)
+    yaw_bracket.joints["coxa_to_femur_fixed"].connect_to(head.joints["pitch"], angle=pitch % 360)
+
+
 def build_assembly() -> Compound:
     body = assembly_torso_with_servos.build_assembly()
     servos = {child.label: child for child in body.children if child.label.startswith("servo_")}
     coxa_head = assembly_coxa.build_assembly()
-    servos["servo_head"].joints["rotation"].connect_to(
-        coxa_head.joints["body_to_coxa_fixed"], angle=ANGLE_HEAD_YAW % 360
-    )
     head = assembly_head.build_assembly()
-    coxa_head.joints["coxa_to_femur_fixed"].connect_to(
-        head.joints["pitch"], angle=ANGLE_HEAD_PITCH % 360
-    )
+    attach_head(servos["servo_head"], coxa_head, head, ANGLE_HEAD_YAW, ANGLE_HEAD_PITCH)
 
     legs = []
     for name, servo in servos.items():
@@ -74,8 +75,7 @@ def main() -> None:
     assembly = build_assembly()
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     (EXPORT_DIR / "stl").mkdir(parents=True, exist_ok=True)
-    # export_step(assembly, str(EXPORT_DIR / "step/assembly_complete.step"))
-    export_stl_ignoring_degenerate_faces(assembly, str(EXPORT_DIR / "stl/assembly_complete.stl"))
+    export_stl(assembly, str(EXPORT_DIR / "stl/assembly_complete.stl"))
     show(assembly, name="assembly_complete", clear=True)
 
     if OCVSCODE_SCREENSHOT:

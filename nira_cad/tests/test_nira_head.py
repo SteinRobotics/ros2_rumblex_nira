@@ -21,11 +21,6 @@ class NiraHeadTests(unittest.TestCase):
             self.assertTrue(part.is_valid, part.label)
             self.assertEqual(len(part.solids()), 1, part.label)
             for other in parts[i + 1 :]:
-                if {part.label, other.label} == {
-                    "head_pitch_servo",
-                    "head_side_bracket",
-                }:
-                    continue
                 overlap = part & other
                 self.assertLess(
                     overlap.volume if overlap else 0,
@@ -126,12 +121,8 @@ class NiraHeadTests(unittest.TestCase):
         yaw = assembly_coxa.build_assembly()
         mounted_head = head.build_assembly()
         servo = next((part for part in body.children if part.label == "servo_head"))
-        servo.joints["rotation"].connect_to(
-            yaw.joints["body_to_coxa_fixed"],
-            angle=assembly_complete.ANGLE_HEAD_YAW % 360,
-        )
-        yaw.joints["coxa_to_femur_fixed"].connect_to(
-            mounted_head.joints["pitch"], angle=assembly_complete.ANGLE_HEAD_PITCH % 360
+        assembly_complete.attach_head(
+            servo, yaw, mounted_head, assembly_complete.ANGLE_HEAD_YAW, assembly_complete.ANGLE_HEAD_PITCH
         )
         chassis = body.children[0]
         lidar = next(

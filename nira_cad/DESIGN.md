@@ -4,17 +4,67 @@ All CAD commands below must be run inside the verified resource wrapper describe
 in [AGENTS.md](AGENTS.md). Run test modules separately; do not run a full geometry
 suite concurrently with another heavy workload.
 
-## Vendor bracket registration
+## HLS3950M servo
 
-Nira's `vendor_brackets.py` measures mounting-hole centres and planar mounting
-faces from the vendor STEP files. Both brackets expose `servo_mount` and
-`plate_mount` joints. The side bracket aligns its vertical hole pair with the
-servo's rear flange; the bottom bracket aligns its horizontal pair with the
-servo's lower front row. Its outer plate joint seats the inclined bracket.
-The camera adapter bores follow the side bracket's measured hole pattern.
-Spline hole outlines in the bottom STEP are measured by enclosed area and
-centroid. Feature selection checks the hole count and servo mounting pitch,
-and rejects missing or incompatible patterns. Physical fit still needs verification.
+`common/servo_feetech_hls3950m.py` builds one solid in millimetres. Assemblies
+use `build_model()` for the simplified version. `build_model("detailed")` adds
+chamfers, four recessed screw drives, a schematic 25-tooth spline and six
+connector pins. The individual horns are also available through
+`build_front_horn(detailed=True)` and `build_rear_horn(detailed=True)`.
+
+The [Feetech A/0 drawings, pages 6–7](https://www.feetech.cn/Data/feetechrc/upload/file/20240823/6386000661843288188921562.pdf#page=6)
+give the 24.72 × 45.22 mm case profile and the two Ø19.95 mm accessories.
+Their 4.5 and 3.1 mm thicknesses include the hubs. Nira retains its fitted
+front and rear horn faces at Y = −4.25 and 32.75 mm, and the shaft centre
+at Z = 35 mm. The assembled span is 37 mm. The drawing of the bare servo
+and the drawings of the accessories use different reference faces.
+
+The four M3 holes per horn use nominal diameters on a 14 mm pitch circle.
+The spline profile, blind depths, cover contours, screw recesses, bearing
+seats and connector envelopes are estimates.
+Use the servo model for assembly layout and clearance checks.
+
+The `rotation` joint retains the robot's Y axis. `horn_front` and `horn_rear`
+locate the seating faces. `mount_front` and `mount_rear` use the common
+drawing origin, while `mount_side` and `mount_bottom` match the bracket
+frames. Optional plug bodies and straight cable clearance volumes are
+separate solids. For example, with `servo` referring to the module,
+
+```python
+motor = servo.build_model("detailed")
+for name in ("connector_1", "connector_2"):
+    plug = servo.build_plug(cable_clearance=15)
+    motor.joints[name].connect_to(plug.joints["socket"])
+```
+
+## Feetech brackets
+
+The [kit photograph on page 8](https://www.feetech.cn/Data/feetechrc/upload/file/20260623/6391782924959146461426248.pdf#page=8)
+shows the U-bracket's open slots and rounded tabs. Each ear uses both lateral
+horn threads and the one toward the bridge. The 20 mm ear width, 8 mm slot,
+5 mm tip extension and Ø3.2 mm clearance holes are estimates. The bridge
+uses the central nine-hole pattern from the other brackets. Verify its
+pattern and these dimensions before fabrication. The model preserves the
+37 mm gap between ears and the 29.5 mm horn-axis offset from the inner
+bridge face to retain Nira's joint positions.
+
+`common/bracket_bottom.py` and `common/bracket_side.py` build the brackets
+in the servo frame. They share the bend and hole geometry in
+`common/_bracket_feetech.py`. The common plate has 1.5 mm sheet thickness, 0.75 mm inside bend
+radii and a 9 mm centre bore. The 2.2 mm and 3.2 mm holes alternate on a
+14 mm pitch circle. The camera adapter shares the diagonal 3.2 mm pattern.
+
+The lower M2 centres sit 6.60 mm above the servo base at the front and
+2.60 mm at the rear. The 4 mm difference follows the fitted laser-cut
+plates. Both front ears extend 4 mm higher to maintain the edge margins.
+Both servo models use 4 mm deep M2 bores for visualization only.
+The upper row remains at 27.05 mm on both faces.
+
+The side bracket's `servo_mount` uses the rear vertical pair and the bottom
+bracket's uses the front lower row. Each `plate_mount` sits on the outer face
+at the centre of the hole pattern. The bottom joint seats the inclined
+femur bracket. The model retains the existing profiles with symmetric flange spacing and a clipped upper side ear. Physical fit
+still needs verification.
 
 ## Nira shared layout
 
@@ -154,7 +204,7 @@ capacity or clearance throughout leg motion.
 
 ### Nira URDF descriptions
 
-`urdf/nira.urdf.xacro` uses primitive envelopes and
+In `../nira_description/`, `urdf/nira.urdf.xacro` uses primitive envelopes and
 `urdf/nira_mesh.urdf.xacro` uses the Nira STL assemblies. Both include
 `urdf/nira_model.xacro`, so their joint trees and sensor frames are identical.
 After building and sourcing the workspace, display either with:
@@ -165,9 +215,13 @@ ros2 launch nira_viz display_mesh.launch.py
 ```
 
 The joint and mesh registrations come from the CAD horn interfaces, including
-the measured vendor bracket placement. Zero joint angles reproduce
+the bracket mounting frames. Zero joint angles reproduce
 `assembly_complete.py`'s standing pose and its -60 degree CAD head pitch.
-Positive URDF angles increase the corresponding CAD connection angle. By convention, `right_*` names refer to the -Y side (+X forward, +Z up). These CAD joint frames use the measured mounting interfaces.
+The six leg mounts and head yaw share the torso horn height of 55.5 mm.
+Positive head yaw follows torso +Z. Positive head yaw and femur angles
+decrease the corresponding CAD connection angles. Other joints increase
+their CAD angles. With +X forward and +Z up, `right_*` is the −Y side,
+which corresponds to the lower half of the CAD drawing.
 
 The torso STL includes the mounted T-mini and boards; `lidar_link` is at the
 scan centre and `imu_link` follows the BNO055 board placement. The separate
@@ -206,6 +260,6 @@ interface. Decorative opening counts are not a mechanical contract.
 The canopy tests require physical separation and a roof above the scanner;
 the continuous scan-band test separately protects the optical path. They do
 not impose the former 3 mm envelope gap or certify manufacturing clearance.
-The head cage collision test excludes the vendor bracket/simplified servo pair,
-whose case and flange overlap slightly; separate tests verify its bore alignment.
+The head cage collision test includes the side bracket and simplified servo.
+Separate tests verify the mounting bores on both flanges.
 

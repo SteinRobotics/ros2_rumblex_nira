@@ -1,76 +1,76 @@
 """Mechanical relationships shared by Nira parts and assemblies."""
 
 import unittest
-from unittest.mock import patch
-from build123d import Cylinder, Pos, Vector
+from math import sqrt
+from build123d import Axis, Cylinder, GeomType, Pos, Vector
 from common import servo_feetech_hls3950m as servo
 from robot_nira import assembly_femur, assembly_torso, assembly_torso_with_servos, board_layout, foot_common, foot_connection, torso_layer_0, torso_layout
-from robot_nira import (
-    vendor_brackets,
-)
+from common import bracket_bottom, bracket_side
 
 
 class NiraMountingFrameTests(unittest.TestCase):
 
-    def test_vendor_bracket_bores_align_with_servo_rows(self):
-        side = vendor_brackets.build_side_bracket()
-        _, centers = max(
-            vendor_brackets.mounting_faces(side, 1.15, 2, (0, -1, 0)),
-            key=lambda item: vendor_brackets.midpoint(item[1]).Y,
-        )
-        for actual, z in zip(
-            sorted(centers, key=lambda p: p.Z), (servo.HOLE_Z_LOW, servo.HOLE_Z_HIGH)
-        ):
-            expected = Vector(
-                servo.HOLE_X, servo.BODY_Y + servo.CASE_FLANGE_THICKNESS, z
-            )
-            self.assertLess((actual - expected).length, 1e-05)
-        bottom = vendor_brackets.build_bottom_bracket()
-        _, centers = min(
-            vendor_brackets.mounting_faces(bottom, servo.M2_R, 2, (0, 1, 0)),
-            key=lambda item: vendor_brackets.midpoint(item[1]).Y,
-        )
-        for actual, x in zip(
-            sorted(centers, key=lambda p: p.X), (-servo.HOLE_X, servo.HOLE_X)
-        ):
-            expected = Vector(x, -servo.CASE_FLANGE_THICKNESS, servo.HOLE_Z_LOW)
-            self.assertLess((actual - expected).length, 1e-05)
+    def assert_bores(self, face, expected):
+        wires = face.inner_wires()
+        self.assertEqual(len(wires), len(expected))
+        for wire in wires:
+            edge, = wire.edges()
+            self.assertEqual(edge.geom_type, GeomType.CIRCLE)
+            point, radius = min(expected, key=lambda pair: (edge.arc_center - pair[0]).length)
+            self.assertLess((edge.arc_center - point).length, 1e-6)
+            self.assertAlmostEqual(edge.radius, radius)
+            expected.remove((point, radius))
 
-    def test_vendor_registration_does_not_depend_on_step_origin(self):
-        builders = (
-            vendor_brackets.build_side_bracket,
-            vendor_brackets.build_bottom_bracket,
-        )
-        originals = [build() for build in builders]
-        importer = vendor_brackets.import_step
-        try:
-            vendor_brackets._template.cache_clear()
-            with patch.object(
-                vendor_brackets,
-                "import_step",
-                side_effect=lambda path: Pos(123, -76, 45) * importer(path),
-            ):
-                for original, build in zip(originals, builders):
-                    shifted = build()
-                    self.assertLess(
-                        (
-                            original.bounding_box().center()
-                            - shifted.bounding_box().center()
-                        ).length,
-                        1e-05,
-                    )
-                    for name in ("servo_mount", "plate_mount"):
-                        self.assertLess(
-                            (
-                                original.joints[name].location.position
-                                - shifted.joints[name].location.position
-                            ).length,
-                            1e-05,
-                        )
-        finally:
-            vendor_brackets._template.cache_clear()
+    def test_servo_lower_bores_match_fitted_cutouts(self):
+        model = servo.build_model()
+        self.assertTrue(model.is_valid)
+        for y, lower, opposite, pattern in (
+            (-servo.CASE_FLANGE_THICKNESS / 2, 6.6, 2.6, servo.SERVO_FRONT_BRACKET_HOLES),
+            (servo.BODY_Y + servo.CASE_FLANGE_THICKNESS / 2, 2.6, 6.6, servo.SERVO_BRACKET_HOLES),
+        ):
+            for x in (-10.25, 10.25):
+                rows = sorted(z + 14.825 for px, z, _ in pattern if px == x)
+                self.assertEqual(len(rows), 2)
+                for actual, expected in zip(rows, (lower, 27.05)):
+                    self.assertAlmostEqual(actual, expected)
+                    self.assertFalse(model.is_inside((x, y, expected)))
+                self.assertTrue(model.is_inside((x, y, opposite)))
 
-    def test_femur_plate_joint_seats_on_vendor_bracket(self):
+    def test_bracket_bores_align_with_both_servo_flanges(self):
+        side = bracket_side.build_bracket()
+        bottom = bracket_bottom.build_bracket()
+        for bracket in (side, bottom):
+            self.assertTrue(bracket.is_valid)
+            self.assertEqual(len(bracket.solids()), 1)
+            faces = [f for f in bracket.faces().filter_by(Axis.Y) if f.inner_wires()]
+            self.assertEqual(len(faces), 4)
+            for y, lower in ((-servo.CASE_FLANGE_THICKNESS, 6.6),
+                             (servo.BODY_Y + servo.CASE_FLANGE_THICKNESS, 2.6)):
+                face = min(faces, key=lambda f: abs(f.center().Y - y))
+                if bracket is side:
+                    holes = [(Vector(servo.HOLE_X, y, z), 1.15) for z in (lower, 27.05)]
+                else:
+                    holes = [(Vector(x, y, lower), servo.M2_R) for x in (-servo.HOLE_X, servo.HOLE_X)]
+                self.assert_bores(face, holes)
+
+    def test_bracket_plate_patterns(self):
+        d = 7 / sqrt(2)
+        pattern = [(0, 0, 4.5), (7, 0, 1.1), (-7, 0, 1.1), (0, 7, 1.1), (0, -7, 1.1)]
+        pattern.extend((x, y, 1.6) for x in (-d, d) for y in (-d, d))
+        for bracket, axis, center, across in (
+            (bracket_side.build_bracket(), Axis.X, Vector(18.6364, 14.5, 14.8), Vector(0, 0, 1)),
+            (bracket_bottom.build_bracket(), Axis.Z, Vector(0, 14.5, -5.65), Vector(1, 0, 0)),
+        ):
+            mount = bracket.joints["plate_mount"].location
+            self.assertLess((mount.position - center).length, 1e-6)
+            faces = [f for f in bracket.faces().filter_by(axis) if len(f.inner_wires()) == 9]
+            self.assertEqual(len(faces), 2)
+            outer = min(faces, key=lambda f: (f.center() - center).length)
+            self.assert_bores(outer, [
+                (center + across * x + Vector(0, y, 0), radius) for x, y, radius in pattern
+            ])
+
+    def test_femur_plate_joint_seats_on_bottom_bracket(self):
         femur = assembly_femur.build_assembly()
         _, bottom, inclined = femur.children
         mount = bottom.joints["plate_mount"].location
@@ -80,9 +80,9 @@ class NiraMountingFrameTests(unittest.TestCase):
             mount.z_axis.direction.dot(other.z_axis.direction), 1 - 1e-06
         )
         self.assertLess(bottom.distance_to(inclined), 1e-05)
-        fresh = vendor_brackets.build_bottom_bracket()
+        fresh = bracket_bottom.build_bracket()
         self.assertAlmostEqual(
-            fresh.joints["servo_mount"].location.position.Z, servo.HOLE_Z_LOW
+            fresh.joints["servo_mount"].location.position.Z, servo.FRONT_HOLE_Z_LOW
         )
 
 
@@ -95,8 +95,13 @@ class NiraBodyLayoutTests(unittest.TestCase):
 
     def test_layers_and_cover_follow_shared_mounting_elevations(self):
         for index in range(5):
+            layer = self.parts[f"torso_layer_{index}"]
+            if index == 4:
+                # The locating frame extends 3 mm below the roof's seating plane.
+                roof = next(child for child in layer.children if child.label == "torso_layer_4_roof")
+                layer = layer.location * roof
             self.assertAlmostEqual(
-                self.parts[f"torso_layer_{index}"].bounding_box().min.Z,
+                layer.bounding_box().min.Z,
                 getattr(torso_layout, f"LAYER_{index}_BOTTOM"),
             )
         cover = self.parts["torso_layer_2_cover"]

@@ -29,9 +29,6 @@ from utils.ocp_utils import show
 
 THICKNESS = 3.0
 
-# The updated imported/leg_connection.svg now contains a compact connection
-# plate profile that is best expressed with rectangle booleans.
-
 OUTER_WIDTH = foot_common.CHEEK_OUTER_SPAN
 OUTER_HEIGHT = 13.0
 SIDE_NOTCH_WIDTH = foot_common.THICKNESS

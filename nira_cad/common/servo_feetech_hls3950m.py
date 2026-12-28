@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Simplified Feetech HLS3950M servo body and shared mounting cutouts.
-
-"""
+"""Feetech HLS3950M servo and shared mounting cutouts."""
 
 # Allow direct execution as well as package imports.
 if __package__ in (None, ""):
@@ -10,68 +8,81 @@ if __package__ in (None, ""):
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from functools import lru_cache
+from math import cos, pi, sin
 from pathlib import Path
 
 from build123d import (
-    Box,
-    BuildPart,
-    BuildSketch,
-    Circle,
-    Cylinder,
-    ExportDXF,
-    Location,
-    Locations,
-    Mode,
-    Part,
-    Plane,
-    Polygon,
-    Sketch,
-    insert,
-    extrude,
-    RevoluteJoint,
-    Axis,
+    Axis, Box, BuildPart, BuildSketch, Circle, Cylinder, ExportDXF, GeomType,
+    Location, Locations, Mode, Part, Plane, PolarLocations, Polygon, Pos, Rectangle,
+    RectangleRounded, RevoluteJoint, RigidJoint, Rot, Sketch, chamfer, extrude, insert,
 )
 
 from common.export_utils import GENERATED_DIR, export_common_part
 
+from utils.colors import COLOR_DARK_GRAY
 from utils.geometry_utils import mirror_points_vertical_axis as mirror_y
 from utils.ocp_utils import show
 
-from utils.colors import COLOR_DARK_GRAY
-
-# ── Outer-body dimensions (mm) ───────────────────────────────────────────────
-# Main rectangular case
-BODY_W = 25.00  # X width
-BODY_Y = 29.00   # Y depth
-BODY_H  = 45.00   # total height (Z); base rests on Z = 0
+# Feetech HLS3950M-C001 A/0 (2024-04-25), pp. 6–7. All lengths in mm.
+# https://www.feetech.cn/Data/feetechrc/upload/file/20240823/6386000661843288188921562.pdf
+BODY_W, BODY_Y, BODY_H = 24.72, 29.0, 45.22
 CASE_FLANGE_THICKNESS = 1.5
-CASE_FLANGE_HEIGHT = 28.0
+CASE_FLANGE_HEIGHT = 29.6  # estimated rail height above the upper M2 row
+FRONT_Y = -CASE_FLANGE_THICKNESS
+REAR_Y = BODY_Y + CASE_FLANGE_THICKNESS
 
-
-# Servo horn Z centre
-HORN_Z_CTR = 35.00
-
-# Servo horn dimensions (cylindrical protrusions at the front and back)
-HORN_R       = 10.00
-HORN_FRONT_Y = 3.50
-HORN_BACK_Y  = 3.00
-HORN_DISTANCE_TO_BODY = 0.75
-HORN_FRONT_FACE_Y = -HORN_DISTANCE_TO_BODY - HORN_FRONT_Y
-
-# Shared by the servo and assemblies containing it. The joint origin is on
-# the horn's outer mounting face, where the bracket's inner face touches it.
+# Keep Nira's fitted seating planes and shaft axis. Horn lengths include hubs.
+HORN_Z_CTR = 35.0
+HORN_FRONT_FACE_Y = -4.25
+HORN_BACK_FACE_Y = BODY_Y + 3.75
+HORN_MID_Y = (HORN_FRONT_FACE_Y + HORN_BACK_FACE_Y) / 2
+HORN_R = 19.95 / 2
+HORN_BOLT_RADIUS = 7.0
+HORN_FRONT_Y, HORN_BACK_Y = 4.5, 3.1
+FRONT_HUB_END = HORN_FRONT_FACE_Y + HORN_FRONT_Y
+REAR_HUB_END = HORN_BACK_FACE_Y - HORN_BACK_Y
 HORN_AXIS = Axis((0, HORN_FRONT_FACE_Y, HORN_Z_CTR), (0, 1, 0))
 
-# M2 mounting holes (through the servo body in the Y direction)
-M2_R        = 1.00
-HOLE_X      = 10.25
-HOLE_Z_LOW  = 2.60
-HOLE_Z_HIGH = 27.05
+# The fitted laser-cut plates establish the undimensioned lower row offset.
+M2_R = 1.0
+HOLE_X = 20.5 / 2
+HOLE_COLUMNS = (-HOLE_X, HOLE_X)
+HOLE_Z_LOW, HOLE_Z_HIGH = 2.60, 27.05
+FRONT_LOWER_HOLE_OFFSET = 4.0
+FRONT_HOLE_Z_LOW = HOLE_Z_LOW + FRONT_LOWER_HOLE_OFFSET
+FRONT_ROWS = (FRONT_HOLE_Z_LOW, HOLE_Z_HIGH)
+REAR_ROWS = (HOLE_Z_LOW, HOLE_Z_HIGH)
+DRAWING_Z = sum(REAR_ROWS) / 2
+BORE_DEPTH = 4.0  # illustrative blind depth, not a thread engagement specification
+
+# Estimated socket envelopes and locations from the rear view.
+CONNECTOR_X = (-4.65, 4.65)
+CONNECTOR_Z = 21.4
+SOCKET_W, SOCKET_H = 8.9, 4.8
+PIN_PITCH = 2.54
+
+
+def _face(x, y, z, direction):
+    return Plane(origin=(x, y, z), x_dir=(1, 0, 0), z_dir=(0, direction, 0))
+
+
+MOUNT_FRAMES = {
+    "horn_front": _face(0, HORN_FRONT_FACE_Y, HORN_Z_CTR, -1),
+    "horn_rear": _face(0, HORN_BACK_FACE_Y, HORN_Z_CTR, 1),
+    "mount_front": _face(0, FRONT_Y, DRAWING_Z, -1),
+    "mount_rear": _face(0, REAR_Y, DRAWING_Z, 1),
+    # These two frames follow the matching bracket's servo_mount convention.
+    "mount_side": Plane(origin=(HOLE_X, REAR_Y, DRAWING_Z), x_dir=(0, 0, 1), z_dir=(0, -1, 0)),
+    "mount_bottom": _face(0, FRONT_Y, FRONT_HOLE_Z_LOW, 1),
+    "connector_1": _face(CONNECTOR_X[0], REAR_Y, CONNECTOR_Z, 1),
+    "connector_2": _face(CONNECTOR_X[1], REAR_Y, CONNECTOR_Z, 1),
+}
 
 
 # Shared foot/body cutout profiles in drawing coordinates (mm).
 CUTOUT_PREVIEW_THICKNESS = 1.5
-SERVO_CUTOUT_HIGHT = 15.0
+SERVO_CUTOUT_HEIGHT = 15.0
 
 
 SERVO_BACK_CUTOUT_RIGHT = [
@@ -81,8 +92,8 @@ SERVO_BACK_CUTOUT_RIGHT = [
     ( 10.75,   9.25),
     (  6.75,   9.25),
     (  6.75,  11.5),
-    (  10.0,  SERVO_CUTOUT_HIGHT),
-    (  15.0,  SERVO_CUTOUT_HIGHT),
+    (  10.0,  SERVO_CUTOUT_HEIGHT),
+    (  15.0,  SERVO_CUTOUT_HEIGHT),
     (  15.0,  18.0),
 ]
 
@@ -94,8 +105,8 @@ SERVO_BACK_CUTOUT = (
 SERVO_FRONT_CUTOUT_RIGHT = [
     ( 7.25, -14.5),
     (  7.25,  11.5),
-    (  10.0,  SERVO_CUTOUT_HIGHT),
-    (  15.0,  SERVO_CUTOUT_HIGHT),
+    (  10.0,  SERVO_CUTOUT_HEIGHT),
+    (  15.0,  SERVO_CUTOUT_HEIGHT),
     (  15.0,  18.0),
 ]
 
@@ -111,22 +122,12 @@ OUTLINE_POINTS_FOR_TESTING = [
     ( -15,   15),
 ]
 
-SERVO_BRACKET_HOLES = [
-    (x, y, M2_R)
-    for x in (-HOLE_X, HOLE_X)
-    for y in (-(HOLE_Z_HIGH - HOLE_Z_LOW) / 2, (HOLE_Z_HIGH - HOLE_Z_LOW) / 2)
-]
+def _drawing_holes(rows):
+    return [(x, z - DRAWING_Z, M2_R) for x in HOLE_COLUMNS for z in rows]
 
-# Feetech HLS3950M-C001 specification A/0, 2024-04-25, page 6:
-# https://www.feetech.cn/Data/feetechrc/upload/file/20240823/6386000661843288188921562.pdf
-# The front lower M2 pair is inset farther than the rear pair. Its vertical
-# offset is not dimensioned in the drawing; 4 mm is the current estimate.
-# Keep the existing drawing origin and upper/rear mounting positions fixed.
-FRONT_LOWER_HOLE_OFFSET = 4.0
-SERVO_FRONT_BRACKET_HOLES = [
-    (x, y + FRONT_LOWER_HOLE_OFFSET if y < 0 else y, radius)
-    for x, y, radius in SERVO_BRACKET_HOLES
-]
+
+SERVO_BRACKET_HOLES = _drawing_holes(REAR_ROWS)
+SERVO_FRONT_BRACKET_HOLES = _drawing_holes(FRONT_ROWS)
 
 
 def build_cutout_surface(*, side: str = "front") -> Sketch:
@@ -173,58 +174,179 @@ def build_cutout_model(surface: Sketch) -> Part:
 
 # ── Model ────────────────────────────────────────────────────────────────────
 
-def build_model() -> Part:
-    with BuildPart() as p:
-        # 1 · main rectangular case
-        with Locations([(0, BODY_Y / 2, BODY_H / 2)]):
-            Box(BODY_W, BODY_Y, BODY_H)
-
-        # 2 - servo horn front
-        plane = Plane(origin=(0.0, -(HORN_FRONT_Y / 2) - HORN_DISTANCE_TO_BODY , HORN_Z_CTR), z_dir=(0, 1, 0))
-        with Locations(Location(plane)):
-            Cylinder(HORN_R, HORN_FRONT_Y, mode=Mode.ADD)
-            Cylinder(1.0, HORN_FRONT_Y, mode=Mode.SUBTRACT)
-
-        # 3 - servo horn back
-        plane = Plane(origin=(0.0, BODY_Y + HORN_BACK_Y / 2 + HORN_DISTANCE_TO_BODY, HORN_Z_CTR), z_dir=(0, 1, 0))
-        with Locations(Location(plane)):
-            Cylinder(HORN_R, HORN_BACK_Y, mode=Mode.ADD)
-            Cylinder(1.0, HORN_BACK_Y, mode=Mode.SUBTRACT)
-            
-        # Servo horn rotation axis
-        RevoluteJoint(
-            "rotation",
-            axis=HORN_AXIS,
-        )
-
-        # 4 - add the front horn cutout with a 1.5 mm depth
-        plane = Plane(origin=(0, -CASE_FLANGE_THICKNESS / 2, CASE_FLANGE_HEIGHT / 2), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))
-        with Locations(Location(plane)):
-            Box(BODY_W, CASE_FLANGE_HEIGHT, CASE_FLANGE_THICKNESS)
-            
-        # 5 - add the back horn cutout with a 1.5 mm depth
-        plane = Plane(origin=(0, BODY_Y + CASE_FLANGE_THICKNESS / 2, CASE_FLANGE_HEIGHT / 2), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))
-        with Locations(Location(plane)):
-            Box(BODY_W, CASE_FLANGE_HEIGHT, CASE_FLANGE_THICKNESS)
-
-        # 8 - M2 mounting holes (through in Y, spanning back-plate to front-case)
-        hole_depth = BODY_Y + 4.0   # +2 ensures clean Boolean cut
-        hole_y_ctr = BODY_Y / 2
-        for z in (HOLE_Z_LOW, HOLE_Z_HIGH):
-            for x in (HOLE_X, -HOLE_X):
-                plane = Plane(origin=(x, hole_y_ctr, z), z_dir=(0, 1, 0))
-                with Locations(Location(plane)):
-                    Cylinder(M2_R, hole_depth, mode=Mode.SUBTRACT)
+def _case_slab(y, depth, height, radius, detailed):
+    """Rounded XZ profile with a small edge break at the cover seam."""
+    with BuildPart(mode=Mode.PRIVATE) as slab:
+        with BuildSketch(Plane.XZ.offset(-y)):
+            with Locations((0, height / 2)):
+                RectangleRounded(BODY_W, height, radius)
+        extrude(amount=depth / 2, both=True)
+        if detailed:
+            chamfer(slab.edges().filter_by(Axis.Y, reverse=True), length=0.15)
+    return slab.part
 
 
-    return p.part
+def build_housing(*, detailed=False):
+    """Main case with bearing seats at the two different hub depths."""
+    with BuildPart() as case:
+        insert(_case_slab(BODY_Y / 2, BODY_Y, BODY_H, 2.8, detailed))
+        # The front boss enters the case. The rear bearing projects beyond it.
+        with Locations((0, FRONT_HUB_END / 2, HORN_Z_CTR)):
+            Cylinder(4.6, FRONT_HUB_END, rotation=(90, 0, 0), mode=Mode.SUBTRACT)
+        with Locations((0, (REAR_HUB_END + BODY_Y) / 2, HORN_Z_CTR)):
+            Cylinder(5.0, REAR_HUB_END - BODY_Y, rotation=(90, 0, 0))
+    return case.part
+
+
+def _cover(front, detailed):
+    face = FRONT_Y if front else REAR_Y
+    inward = 1 if front else -1
+    mid = face + inward * CASE_FLANGE_THICKNESS / 2
+    with BuildPart() as cover:
+        insert(_case_slab(mid, CASE_FLANGE_THICKNESS, CASE_FLANGE_HEIGHT, 1.6, detailed))
+        with Locations((0, mid, HORN_Z_CTR)):
+            Cylinder(HORN_R + 0.3, CASE_FLANGE_THICKNESS, rotation=(90, 0, 0), mode=Mode.SUBTRACT)
+        # Keep the outer mounting rails at the original 32 mm spacing.
+        with BuildSketch(Plane.XZ.offset(-face)):
+            with Locations((0, 12.0 if front else 9.5)):
+                RectangleRounded(13.6 if front else 17.0, 21 if front else 14, 1.0)
+        extrude(amount=-inward * 0.55, mode=Mode.SUBTRACT)
+        if not front:
+            with Locations(*[(x, mid, CONNECTOR_Z) for x in CONNECTOR_X]):
+                Box(SOCKET_W, CASE_FLANGE_THICKNESS, SOCKET_H, mode=Mode.SUBTRACT)
+    return cover.part
+
+
+def build_front_cover(*, detailed=False):
+    return _cover(True, detailed)
+
+
+def build_rear_cover(*, detailed=False):
+    return _cover(False, detailed)
+
+
+def _horn(front, detailed):
+    """Build from the bracket seating face towards the case, then orient in Y."""
+    thickness = HORN_FRONT_Y if front else HORN_BACK_Y
+    disk = 2.5 if front else 2.1
+    with BuildPart() as horn:
+        with Locations((0, 0, disk / 2)):
+            Cylinder(HORN_R, disk)
+        if detailed:
+            chamfer(horn.edges().filter_by(GeomType.CIRCLE), length=0.18)
+        with Locations((0, 0, (disk + thickness) / 2)):
+            Cylinder(4.5, thickness - disk)
+        with BuildSketch():
+            with PolarLocations(HORN_BOLT_RADIUS, 4):
+                Circle(1.5)  # nominal M3 thread envelope
+            Circle(1.6 if front else 6.05 / 2)
+        extrude(amount=thickness, mode=Mode.SUBTRACT)
+        if front:
+            # A/0 p. 7 gives 25T and the major diameter, not the tooth form.
+            with BuildSketch(Plane.XY.offset(thickness)):
+                if detailed:
+                    profile = []
+                    for i in range(50):
+                        angle = i * pi / 25
+                        radius = 2.95 if i % 2 else 2.65
+                        profile.append((radius * cos(angle), radius * sin(angle)))
+                    Polygon(*profile, align=None)
+                else:
+                    Circle(2.95)
+            extrude(amount=-3.6, mode=Mode.SUBTRACT)
+    y = HORN_FRONT_FACE_Y if front else HORN_BACK_FACE_Y
+    return Pos(0, y, HORN_Z_CTR) * Rot(X=-90 if front else 90) * horn.part
+
+
+def build_front_horn(*, detailed=False):
+    return _horn(True, detailed)
+
+
+def build_rear_horn(*, detailed=False):
+    return _horn(False, detailed)
+
+
+def build_connectors(*, detailed=False):
+    """Pair of recessed three-pin sockets. The case forms the socket floor."""
+    with BuildPart() as sockets:
+        for x in CONNECTOR_X:
+            with Locations((x, (BODY_Y + REAR_Y) / 2, CONNECTOR_Z)):
+                Box(SOCKET_W, CASE_FLANGE_THICKNESS, SOCKET_H)
+                Box(SOCKET_W - 1.0, CASE_FLANGE_THICKNESS, SOCKET_H - 1.0, mode=Mode.SUBTRACT)
+            if detailed:
+                for dx in (-PIN_PITCH, 0, PIN_PITCH):
+                    with Locations((x + dx, BODY_Y + 0.55, CONNECTOR_Z)):
+                        Box(0.6, 1.1, 0.6)
+    return sockets.part
+
+
+def build_plug(*, cable_clearance=0.0):
+    """Optional plug in its mating frame. Positive local Z points away from the socket."""
+    if cable_clearance < 0:
+        raise ValueError("Cable clearance cannot be negative")
+    with BuildPart() as plug:
+        with Locations((0, 0, 3)):
+            Box(SOCKET_W - 0.2, SOCKET_H - 0.2, 6)
+        with Locations((0, 0, -0.65)):
+            Box(SOCKET_W - 1.2, SOCKET_H - 1.2, 1.3)
+        for x in (-PIN_PITCH, 0, PIN_PITCH):
+            with Locations((x, 0, 0)):
+                Box(0.9, 0.9, 3, mode=Mode.SUBTRACT)
+        if cable_clearance:
+            with Locations((0, 0, 6 + cable_clearance / 2)):
+                Cylinder(2.0, cable_clearance)
+    RigidJoint("socket", plug.part, Location())
+    return plug.part
+
+
+def _screw_recesses():
+    """Flush front screw outlines with cross drives, on the two case levels."""
+    for face, x, z in ((FRONT_Y, 10.0, 2.5), (0, 9.25, BODY_H - 2.7)):
+        with BuildSketch(Plane.XZ.offset(-face)) as heads:
+            with Locations((-x, z), (x, z)):
+                Circle(1.65)
+                Circle(1.45, mode=Mode.SUBTRACT)
+                Rectangle(1.95, 0.42)
+                Rectangle(0.42, 1.95)
+        extrude(heads.sketch, amount=-0.45, mode=Mode.SUBTRACT)
+
+
+@lru_cache(maxsize=2)
+def _template(detail):
+    if detail not in ("simplified", "detailed"):
+        raise ValueError("Detail must be 'simplified' or 'detailed'")
+    detailed = detail == "detailed"
+    # Construct independently so nested builders do not add intermediate parts.
+    components = [builder(detailed=detailed) for builder in (
+        build_housing, build_front_cover, build_rear_cover, build_connectors,
+        build_front_horn, build_rear_horn,
+    )]
+    with BuildPart() as model:
+        insert(components)
+        for y, inward, rows in ((FRONT_Y, 1, FRONT_ROWS), (REAR_Y, -1, REAR_ROWS)):
+            for z in rows:
+                with Locations(*[(x, y + inward * BORE_DEPTH / 2, z) for x in HOLE_COLUMNS]):
+                    Cylinder(M2_R, BORE_DEPTH, rotation=(90, 0, 0), mode=Mode.SUBTRACT)
+        if detailed:
+            _screw_recesses()
+    part = model.part
+    part.label = "HLS3950M"
+    part.color = COLOR_DARK_GRAY
+    RevoluteJoint("rotation", part, axis=HORN_AXIS)
+    for name, frame in MOUNT_FRAMES.items():
+        RigidJoint(name, part, frame.location)
+    return part
+
+
+def build_model(detail="simplified") -> Part:
+    """Return an independent servo instance with identical joints at either detail level."""
+    return _template(detail).moved(Rot())
 
 
 def main() -> None:
     export_cutout_dxfs()
-    result = build_model()
-    result.color = COLOR_DARK_GRAY
-    # export_common_part(result, "servo_feetech_hls3950m")
+    result = build_model("detailed")
+    export_common_part(result, "servo_feetech_hls3950m")
     show(result, name="servo_feetech_hls3950m", clear=True)
 
 

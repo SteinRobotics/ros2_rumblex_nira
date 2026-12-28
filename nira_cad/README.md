@@ -12,15 +12,25 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Imported vendor assets and generated exports are local, ignored files; obtain any
-required vendor geometry separately. Tracked runtime meshes remain in `../meshes/nira/`.
+The HLS3950M servo defaults to simplified geometry in assemblies. Use
+`build_model(detail="detailed")` for inspection. Running
+`.venv/bin/python -m common.servo_feetech_hls3950m` inside the resource wrapper
+exports the detailed STEP and sample cutout DXFs and opens the viewer.
+See [servo interfaces and dimensions](DESIGN.md#hls3950m-servo).
+
+The Feetech brackets are built from sketches and require no vendor STEP files.
+Generated exports are local, ignored files. Tracked runtime meshes remain in `../nira_description/meshes/nira/`.
 
 Read [AGENTS.md](AGENTS.md) before running CAD jobs. Run one bounded job at a time,
 with the memory limits and timeout documented there. Do not regenerate all meshes
 as a routine software check.
 
 From this directory, run `.venv/bin/python robot_nira.py` inside the resource wrapper
-for assembly export. `generate_dxf.py --output <new-directory>` generates thickness-separated
+for assembly export. To export an individual Feetech bracket into
+`generated/nira/step/`, run `.venv/bin/python -m common.bracket_bottom` or
+`.venv/bin/python -m common.bracket_side` inside the same wrapper.
+
+`generate_dxf.py --output <new-directory>` generates thickness-separated
 laser-cut jobs for Nira; use `--help` for sheet size, kerf and nesting options.
 Outputs use only the `nira` directory. Retained tests validate this model and shared helpers.
 

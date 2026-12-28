@@ -17,7 +17,7 @@ import common.servo_feetech_hls3950m as servo_feetech_hls3950m
 import common.bracket_inclined as bracket_inclined
 from utils.ocp_utils import show
 
-from robot_nira import vendor_brackets
+from common import bracket_bottom
 
 # Turn the femur over about its length, keeping both horns seated in the coxa.
 FEMUR_ROLL = 180.0  # degrees about local Z
@@ -26,7 +26,8 @@ def build_assembly() -> Compound:
     servo = servo_feetech_hls3950m.build_model()
     servo.color = COLOR_DARK_GRAY
 
-    bracket_bottom_placed = vendor_brackets.build_bottom_bracket()
+    bracket_bottom_placed = bracket_bottom.build_bracket()
+    servo.joints["mount_bottom"].connect_to(bracket_bottom_placed.joints["servo_mount"])
     bracket_bottom_placed.color = COLOR_DARK_GRAY
 
     inclined_bracket = bracket_inclined.build_bracket()
@@ -35,12 +36,7 @@ def build_assembly() -> Compound:
         inclined_bracket.joints["plate_mount"])
     inclined_placed = inclined_bracket
 
-    back_horn_face_y = (
-        servo_feetech_hls3950m.BODY_Y
-        + servo_feetech_hls3950m.HORN_DISTANCE_TO_BODY
-        + servo_feetech_hls3950m.HORN_BACK_Y
-    )
-    horn_mid_y = (servo_feetech_hls3950m.HORN_FRONT_FACE_Y + back_horn_face_y) / 2
+    horn_mid_y = servo_feetech_hls3950m.HORN_MID_Y
     roll = Pos(0, horn_mid_y, 0) * Rot(0, 0, FEMUR_ROLL) * Pos(0, -horn_mid_y, 0)
     servo = roll * servo
     bracket_bottom_placed = roll * bracket_bottom_placed

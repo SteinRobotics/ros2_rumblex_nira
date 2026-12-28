@@ -21,17 +21,17 @@ from utils import spacer
 from robot_nira import webcam_obsbot
 import common.servo_feetech_hls3950m as servo_feetech_hls3950m
 
-from robot_nira import vendor_brackets
+from common import bracket_side
 
 # Pod coordinates: X across the face, -Y forward, Z up, as in the webcam.
 # The frame's origin is on the adapter's rear face, aligned to the bracket centre.
 PLATE_THICKNESS = 3.0
 SPACER_OUTER_DIAMETER = 5.0
 M3_CLEARANCE = 3.2
-# All adapter mounting coordinates follow the vendor bracket's measured bores.
-BRACKET_HOLES = vendor_brackets.side_plate_holes()
+# All adapter mounting coordinates follow the side bracket's bore pattern.
+BRACKET_HOLES = bracket_side.side_plate_holes()
 BRACKET_HOLE_HALF_PITCH = max(x for x, z in BRACKET_HOLES)
-_bracket_frame = vendor_brackets.build_side_bracket().joints["plate_mount"].location
+_bracket_frame = bracket_side.build_bracket().joints["plate_mount"].location
 BRACKET_CENTER_Y = _bracket_frame.position.Y
 BRACKET_CENTER_Z = _bracket_frame.position.Z
 CAMERA_Y = -28.0
@@ -143,7 +143,8 @@ def build_assembly(include_servo: bool = True) -> Compound:
     servo = servo_feetech_hls3950m.build_model()
     servo.color = COLOR_DARK_GRAY
 
-    bracket_side_placed = vendor_brackets.build_side_bracket()
+    bracket_side_placed = bracket_side.build_bracket()
+    servo.joints["mount_side"].connect_to(bracket_side_placed.joints["servo_mount"])
     bracket_side_placed.color = COLOR_DARK_GRAY
 
     bracket_side_placed.label = "head_side_bracket"
