@@ -33,7 +33,14 @@ Install ROS Lyrical desktop, colcon, rosdep, a C++23 compiler, CMake >=3.25,
 Run `bash scripts/setup_venv.sh` from this repository to create
 `~/Workspace/colcon_nira/.venv` with the runtime and test dependencies in `requirements/`.
 Use `--runtime-only` on the robot when development tests are not needed.
-The environments are independent; CAD retains its dedicated environment.
+CAD retains its dedicated environment.
+
+If you supply the private `nira.onnx`, also install the shared openWakeWord
+feature models in this workspace's virtual environment before running the
+audio pipeline or its integration test. Follow the [one-time model download](nira_communication/readme.md#installation)
+after activating the environment. The required ONNX files are
+`melspectrogram.onnx` and `embedding_model.onnx`.
+
 Use rosdep against this repository for ROS dependencies and use the robot-owned requirements files for Python dependencies. Keep private models, caches and credentials
 outside version control. See [BUILD.md](BUILD.md) for build commands and sourcing.
 

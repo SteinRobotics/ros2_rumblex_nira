@@ -8,6 +8,7 @@ setup(
         ('share/' + name, ['package.xml']),
     ],
     install_requires=['setuptools'],
+    extras_require={'test': ['pytest']},
     description='Android Bluetooth bridge for Nira',
     maintainer='Christian Stein', maintainer_email='stein.robotics@gmail.com',
     license='MIT',
