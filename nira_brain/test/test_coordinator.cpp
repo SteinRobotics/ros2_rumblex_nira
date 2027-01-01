@@ -5,14 +5,13 @@
 #include <ament_index_cpp/get_package_share_path.hpp>
 #include <fstream>
 #include <limits>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <thread>
 #include <tuple>
 
 #include "requester/coordinator.hpp"
 #include "test_helpers.hpp"
-
-#include <nlohmann/json.hpp>
 
 namespace brain {
 
@@ -46,6 +45,9 @@ class CoordinatorTestAccess {
    public:
     static void submit(CCoordinator& coordinator, MovementRequest::Type type, double seconds) {
         coordinator.submitRequestMove({.type = type, .duration = seconds * s});
+    }
+    static void expireInput(CCoordinator& coordinator) {
+        coordinator.input_deadline_ = {};
     }
     static void expireAndroid(CCoordinator& coordinator) {
         coordinator.androidDeadline_ = std::chrono::steady_clock::time_point{};
@@ -147,8 +149,8 @@ TEST_F(CoordinatorTest, AndroidRequiresCenterAndCancelsQueuedMotionOnTimeout) {
     create();
     const auto send = [this](double forward, std::string command = "") {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        coordinator_->androidInput(nlohmann::json{{"poll_ns", stamp}, {"axes", {0, forward, 0, 0}},
-                                                  {"command", command}}.dump());
+        coordinator_->androidInput(
+            nlohmann::json{{"poll_ns", stamp}, {"axes", {0, forward, 0, 0}}, {"command", command}}.dump());
     };
     send(0.5);
     EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0U);
@@ -274,10 +276,7 @@ TEST_F(CoordinatorTest, OverlayTapsPreserveTheSequenceAndAcceptSimultaneousStick
     input.left_stick_vertical = 0;
     input.button_b = true;
     coordinator_->joystickRequestReceived(input);
-    const auto& stopped = ActionPlannerTestAccess::latestNormalRequest(*planner_);
-    ASSERT_EQ(stopped.size(), 1u);
-    EXPECT_EQ(std::dynamic_pointer_cast<RequestVelocity>(stopped.front())->velocity,
-              geometry_msgs::msg::Twist());
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0u);
 }
 
 TEST_F(CoordinatorTest, JoystickPoseModeActivatesGaitAndGroupsOrientationTargets) {
@@ -300,8 +299,8 @@ TEST_F(CoordinatorTest, JoystickPoseModeActivatesGaitAndGroupsOrientationTargets
     request.left_stick_horizontal = 0.0;
     request.right_stick_horizontal = 0.0;
     coordinator_->joystickRequestReceived(request);
-    // Releasing the sticks preserves the existing pose targets.
-    EXPECT_EQ(ActionPlannerTestAccess::latestNormalRequest(*planner_).size(), 1u);
+    // A released target must not be started later.
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0u);
 }
 
 TEST_F(CoordinatorTest, JoystickDirectionsUseForwardLeftAndAnticlockwiseAxes) {
@@ -328,18 +327,20 @@ TEST_F(CoordinatorTest, JoystickDeadzoneBoundaryStopsWalkingWithoutPoseRequests)
             parameter = rclcpp::Parameter("joystick_deadzone", 0.25);
     }
     create(parameters);
-    feedback(MovementRequest::MOVE_COMBINED);
+    feedback(MovementRequest::SEQUENCE_STAND_UP);
     nira_interfaces::msg::JoystickRequest request;
+    request.left_stick_vertical = 0.5;
+    coordinator_->joystickRequestReceived(request);
+    ASSERT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 1u);
+    planner_->update();
+    ASSERT_FALSE(ActionPlannerTestAccess::movement(*planner_).requestFinished());
     request.left_stick_vertical = 0.25;
     request.left_stick_horizontal = -0.25;
     request.right_stick_horizontal = 0.25;
     request.right_stick_vertical = -0.25;
     coordinator_->joystickRequestReceived(request);
-    const auto& stopped = ActionPlannerTestAccess::latestNormalRequest(*planner_);
-    ASSERT_EQ(stopped.size(), 1u);
-    const auto velocity = std::dynamic_pointer_cast<RequestVelocity>(stopped.front());
-    ASSERT_TRUE(velocity);
-    EXPECT_EQ(velocity->velocity, geometry_msgs::msg::Twist());
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0u);
+    EXPECT_TRUE(ActionPlannerTestAccess::movement(*planner_).requestFinished());
 
     request.right_stick_vertical = 0.5;
     coordinator_->joystickRequestReceived(request);
@@ -351,13 +352,115 @@ TEST_F(CoordinatorTest, JoystickDeadzoneBoundaryStopsWalkingWithoutPoseRequests)
     EXPECT_GT(gait->movementRequest.body_pose.torso_pose.position.z, 0.0);
 }
 
+TEST_F(CoordinatorTest, NavigationCannotWakeOnStopOrInvalidInput) {
+    create();
+    geometry_msgs::msg::Twist command;
+    coordinator_->cmdVelReceived(command);
+    command.linear.z = 1;
+    coordinator_->cmdVelReceived(command);
+    command.linear.x = std::numeric_limits<double>::quiet_NaN();
+    coordinator_->cmdVelReceived(command);
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 0u);
+}
+
+TEST_F(CoordinatorTest, NavigationReplacesTargetsAndExpiresPendingStandup) {
+    create();
+    geometry_msgs::msg::Twist command;
+    for (int i = 1; i <= 20; ++i) {
+        command.linear.x = i;
+        coordinator_->cmdVelReceived(command);
+    }
+    ASSERT_EQ(ActionPlannerTestAccess::highCount(*planner_), 2u);
+    const auto& group = ActionPlannerTestAccess::latestHighRequest(*planner_);
+    EXPECT_DOUBLE_EQ(std::dynamic_pointer_cast<RequestVelocity>(group.back())->velocity.linear.x, 0.02);
+    CoordinatorTestAccess::expireInput(*coordinator_);
+    coordinator_->update();
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 0u);
+    coordinator_->cmdVelReceived(command);
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 2u);
+    command.angular.z = std::numeric_limits<double>::infinity();
+    coordinator_->cmdVelReceived(command);
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 0u);
+}
+
+TEST_F(CoordinatorTest, ManualHeartbeatOwnsMotionAndExpiryPreservesActions) {
+    create();
+    feedback(MovementRequest::SEQUENCE_STAND_UP);
+    geometry_msgs::msg::Twist drive;
+    drive.linear.x = 0.01;
+    coordinator_->cmdVelReceived(drive);
+    coordinator_->joystickRequestReceived(nira_interfaces::msg::JoystickRequest{});
+    ASSERT_EQ(ActionPlannerTestAccess::highCount(*planner_), 1u);
+    nira_interfaces::msg::JoystickRequest input;
+    input.left_stick_vertical = 0.5;
+    coordinator_->joystickRequestReceived(input);
+    CoordinatorTestAccess::expireInput(*coordinator_);
+    coordinator_->joystickRequestReceived(input);
+    coordinator_->cmdVelReceived(geometry_msgs::msg::Twist{});
+    coordinator_->cmdVelReceived(drive);
+    coordinator_->update();
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 0u);
+    ASSERT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 1u);
+    planner_->update();
+    ASSERT_FALSE(ActionPlannerTestAccess::movement(*planner_).requestFinished());
+    auto action = std::make_shared<RequestVelocity>();
+    planner_->request({action}, Prio::Normal, planner_->nextInvocationId());
+    CoordinatorTestAccess::expireInput(*coordinator_);
+    coordinator_->update();
+    EXPECT_TRUE(ActionPlannerTestAccess::movement(*planner_).requestFinished());
+    ASSERT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 1u);
+    EXPECT_EQ(ActionPlannerTestAccess::latestNormalRequest(*planner_).back(), action);
+    coordinator_->joystickRequestReceived(input);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 2u);
+    input.left_stick_vertical = 1.1;
+    coordinator_->joystickRequestReceived(input);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 1u);
+}
+
+TEST_F(CoordinatorTest, StaleAndFutureJoystickSamplesCannotStartMotion) {
+    create();
+    nira_interfaces::msg::JoystickRequest input;
+    input.left_stick_vertical = 0.5;
+    for (double offset : {-2.0, 2.0}) {
+        input.header.stamp = node_->now() + rclcpp::Duration::from_seconds(offset);
+        coordinator_->joystickRequestReceived(input);
+        EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 0u);
+    }
+    input.header.stamp = node_->now();
+    coordinator_->joystickRequestReceived(input);
+    EXPECT_EQ(ActionPlannerTestAccess::normalCount(*planner_), 2u);
+}
+
+TEST_F(CoordinatorTest, NavigationStopDoesNotCancelNewerAction) {
+    create();
+    feedback(MovementRequest::SEQUENCE_STAND_UP);
+    geometry_msgs::msg::Twist drive;
+    drive.linear.x = 0.01;
+    coordinator_->cmdVelReceived(drive);
+    planner_->update();
+    auto& movement = ActionPlannerTestAccess::movement(*planner_);
+    ASSERT_FALSE(movement.requestFinished());
+    coordinator_->cmdVelReceived(geometry_msgs::msg::Twist{});
+    EXPECT_TRUE(movement.requestFinished());
+    coordinator_->cmdVelReceived(drive);
+    planner_->update();
+    auto action = std::make_shared<RequestMovementType>();
+    action->movementRequest.type = MovementRequest::SEQUENCE_LAYDOWN;
+    planner_->request({action}, Prio::Highest, planner_->nextInvocationId());
+    planner_->update();
+    ASSERT_FALSE(movement.requestFinished());
+    CoordinatorTestAccess::expireInput(*coordinator_);
+    coordinator_->update();
+    EXPECT_FALSE(movement.requestFinished());
+}
+
 TEST_F(CoordinatorTest, CmdVelPreservesRosAxisSigns) {
     create();
     for (double sign : {-1.0, 1.0}) {
         geometry_msgs::msg::Twist command;
         command.linear.x = 0.01;
-        command.linear.y = sign * 0.02;
-        command.angular.z = sign * 0.03;
+        command.linear.y = sign * 0.01;
+        command.angular.z = sign * 0.015;
         coordinator_->cmdVelReceived(command);
         const auto& group = ActionPlannerTestAccess::latestHighRequest(*planner_);
         const auto velocity = std::dynamic_pointer_cast<RequestVelocity>(group.back());

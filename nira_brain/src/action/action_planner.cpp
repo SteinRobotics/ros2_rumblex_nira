@@ -17,8 +17,16 @@ CActionPlanner::CActionPlanner(std::shared_ptr<rclcpp::Node> node) : node_(node)
     handlers_.push_back(handler_movement_);
 }
 
-void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Prio prio, InvocationId id) {
+void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Prio prio, InvocationId id,
+                             Input kind) {
     RequestGroup requests(input, id);
+    requests.input = kind;
+    if (kind == Input::Stream) {
+        // Keep only the newest target, without dropping setup or named actions.
+        const auto target = [](const RequestGroup& group) { return group.input == Input::Stream; };
+        requests_high_prio_.remove_if(target);
+        requests_normal_prio_.remove_if(target);
+    }
     // RCLCPP_INFO_STREAM(node_->get_logger(),
     //                    "CActionPlanner:: new requests with prio " << std::to_underlying(prio));
 
@@ -42,7 +50,7 @@ void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Pr
             // If a Highest-priority request is active, ignore this one
             if (active_prio_ == Prio::Highest) break;
             // If a High-priority request is active, queue this one
-            if (active_prio_ == Prio::High) {
+            if (active_prio_ == Prio::High || (kind == Input::Stream && stream_active_)) {
                 requests_high_prio_.push_back(requests);
                 break;
             }
@@ -107,10 +115,8 @@ void CActionPlanner::update() {
     execute(active_requests_);
 }
 
-/// here the old code from request_executor.cpp
-void CActionPlanner::execute(std::vector<std::shared_ptr<RequestBase>>& requests_v) {
-    // RCLCPP_INFO_STREAM(node_->get_logger(), "CActionPlanner::execute");
-    for (const auto& request : requests_v) {
+void CActionPlanner::execute(const RequestGroup& group) {
+    for (const auto& request : group) {
         if (auto requestSystem = std::dynamic_pointer_cast<RequestSystem>(request)) {
             handler_system_->run(requestSystem);
         } else if (auto requestTalking = std::dynamic_pointer_cast<RequestTalking>(request)) {
@@ -124,8 +130,13 @@ void CActionPlanner::execute(std::vector<std::shared_ptr<RequestBase>>& requests
         } else if (auto requestListening = std::dynamic_pointer_cast<RequestListening>(request)) {
             handler_communication_->run(requestListening);
         } else if (auto requestMovementType = std::dynamic_pointer_cast<RequestMovementType>(request)) {
+            // A new action must not inherit the previous stream's velocity.
+            if (stream_active_ && group.input != Input::Stream)
+                handler_movement_->run(std::make_shared<RequestVelocity>());
+            stream_active_ = group.input == Input::Stream;
             handler_movement_->run(requestMovementType);
         } else if (auto requestMoveVelocity = std::dynamic_pointer_cast<RequestVelocity>(request)) {
+            stream_active_ = group.input == Input::Stream;
             handler_movement_->run(requestMoveVelocity);
         } else {
             RCLCPP_ERROR_STREAM(node_->get_logger(),
@@ -151,18 +162,20 @@ void CActionPlanner::abortActiveSequence() {
     handler_communication_->cancel();
 }
 
-void CActionPlanner::discardPendingStickInput() {
-    // Replace unsent stick targets during stand-up or a sequence. Preserve the
-    // stand-up request itself and every group belonging to a named action.
-    requests_normal_prio_.remove_if([](const RequestGroup& group) {
-        if (group.id != 0) return false;
-        for (const auto& item : group) {
-            if (dynamic_cast<RequestVelocity*>(item.get())) return true;
-            const auto* move = dynamic_cast<RequestMovementType*>(item.get());
-            if (move && move->movementRequest.type == MovementRequest::CONTINUOUS_POSE) return true;
-        }
-        return false;
-    });
+bool CActionPlanner::stopStream() {
+    bool removed_setup = false;
+    const auto streamed = [&](const RequestGroup& group) {
+        if (group.input == Input::StandUpForStream) removed_setup = true;
+        return group.input != Input::Action;
+    };
+    requests_normal_prio_.remove_if(streamed);
+    requests_high_prio_.remove_if(streamed);
+    if (stream_active_) {
+        handler_movement_->run(std::make_shared<RequestVelocity>());
+        handler_movement_->cancel();
+        stream_active_ = false;
+    }
+    return removed_setup;
 }
 
 void CActionPlanner::stopTeleopMotion() {
@@ -170,8 +183,8 @@ void CActionPlanner::stopTeleopMotion() {
     const auto motion = [](const RequestGroup& group) {
         if (group.id != 0) return true;
         for (const auto& item : group) {
-            if (dynamic_cast<RequestMovementType*>(item.get()) ||
-                dynamic_cast<RequestVelocity*>(item.get())) return true;
+            if (dynamic_cast<RequestMovementType*>(item.get()) || dynamic_cast<RequestVelocity*>(item.get()))
+                return true;
         }
         return false;
     };

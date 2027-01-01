@@ -32,7 +32,10 @@ TEST(NavigationOdometry, RequiresFeedbackAndDoesNotIntegrateCommands) {
         } while (std::chrono::steady_clock::now() < end);
         executor.spin_some();
     };
+    auto scans = test->create_publisher<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS());
+    auto imus = test->create_publisher<sensor_msgs::msg::Imu>("bno055/imu", rclcpp::SensorDataQoS());
     pump(200ms);
+    EXPECT_EQ(samples, 0u);
     geometry_msgs::msg::PoseStamped goal;
     goal.header.frame_id = "odom";
     goal.pose.position.x = 0.5;
@@ -46,44 +49,80 @@ TEST(NavigationOdometry, RequiresFeedbackAndDoesNotIntegrateCommands) {
     pose.header.frame_id = "odom";
     pose.child_frame_id = "base_link";
     pose.pose.pose.orientation.w = 1.0;
-    // Repeated stationary feedback must keep requesting movement toward the goal.
-    // Claimed fast command velocities cannot advance the navigation pose.
     pose.twist.twist.linear.x = 10.0;
-    for (int i = 0; i < 5; ++i) {
-        odometry->publish(pose);
-        pump(120ms);
-        EXPECT_GT(command.linear.x, 0.0);
-    }
-    // A native 2D driver uses best-effort QoS and reports invalid returns as zero.
-    auto scans = test->create_publisher<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS());
-    pump(200ms);
     sensor_msgs::msg::LaserScan scan;
     scan.header.frame_id = "lidar_link";
     scan.angle_min = 0.0F;
     scan.angle_increment = 0.1F;
     scan.range_min = 0.03F;
     scan.range_max = 12.0F;
+    scan.ranges = {1.0F};
+    sensor_msgs::msg::Imu imu;
+    imu.header.frame_id = "imu_link";
+    imu.orientation.w = 1.0;
+    const auto feedback = [&](bool with_scan = true, bool with_imu = true, bool with_odom = true) {
+        pose.header.stamp = scan.header.stamp = imu.header.stamp = test->now();
+        if (with_odom) odometry->publish(pose);
+        if (with_scan) scans->publish(scan);
+        if (with_imu) imus->publish(imu);
+        pump(150ms);
+    };
+    const auto stopped = [&] {
+        EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
+        EXPECT_DOUBLE_EQ(command.angular.z, 0.0);
+    };
+    feedback(false, false);
+    stopped();
+    feedback(true, false);
+    stopped();
+    // Stationary odometry must not advance the pose, regardless of reported velocity.
+    for (int i = 0; i < 5; ++i) {
+        feedback();
+        EXPECT_GT(command.linear.x, 0.0);
+    }
     scan.ranges = {0.1F};
-    scans->publish(scan);
-    odometry->publish(pose);
-    pump(150ms);
+    feedback();
     EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
     EXPECT_NE(command.angular.z, 0.0);
     scan.ranges = {0.0F};
-    scans->publish(scan);
-    odometry->publish(pose);
-    pump(150ms);
+    feedback();
+    stopped();
+    scan.ranges = {1.0F};
+    imu.orientation.w = 0;
+    imu.orientation.x = 1;
+    feedback();
+    stopped();
+    imu.orientation.x = 0;
+    imu.orientation.w = 1;
+    feedback();
     EXPECT_GT(command.linear.x, 0.0);
-    pump(650ms);
-    EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
+    // Replayed old samples must not become fresh at reception.
+    scan.header.stamp = test->now() - rclcpp::Duration::from_seconds(2);
+    scans->publish(scan);
+    feedback(false);
+    stopped();
+    for (int missing = 0; missing < 3; ++missing) {
+        feedback();
+        EXPECT_GT(command.linear.x, 0.0);
+        pump(550ms);
+        feedback(missing != 0, missing != 1, missing != 2);
+        stopped();
+    }
+    feedback();
+    EXPECT_GT(command.linear.x, 0.0);
+    goal.header.frame_id = "map";
+    goals->publish(goal);
+    feedback();
+    stopped();
+    goal.header.frame_id = "odom";
+    goals->publish(goal);
+    feedback();
+    EXPECT_GT(command.linear.x, 0.0);
     pose.pose.pose.position.x = 0.5;
-    odometry->publish(pose);
-    pump(150ms);
-    EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
-    // Arriving at the reported position ends the goal.
-    pose.pose.pose.position.x = 0.0;
-    odometry->publish(pose);
-    pump(150ms);
-    EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
+    feedback();
+    stopped();
+    pose.pose.pose.position.x = 0;
+    feedback();
+    stopped();
     rclcpp::shutdown();
 }

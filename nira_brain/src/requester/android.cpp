@@ -1,8 +1,8 @@
-#include "requester/coordinator.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
+
+#include "requester/coordinator.hpp"
 
 namespace brain {
 namespace {
@@ -57,6 +57,7 @@ std::string CCoordinator::androidState() const {
 void CCoordinator::stopAndroid() {
     if (!androidDeadline_) return;
     androidDeadline_.reset();
+    stopInput(Source::Joystick);
     last_sticks_ = {};
     movement_deadline_.reset();
     actionPlanner_->toggleOverlays(androidFace_, androidLevel_);
@@ -96,9 +97,6 @@ void CCoordinator::androidInput(const std::string& data) {
         input.left_stick_vertical = axes[1].get<float>();
         input.right_stick_horizontal = axes[2].get<float>();
         input.right_stick_vertical = axes[3].get<float>();
-        const std::array sample{input.left_stick_horizontal, input.left_stick_vertical,
-                                input.right_stick_horizontal, input.right_stick_vertical};
-        if (sample != last_sticks_) actionPlanner_->discardPendingStickInput();
         joystickRequestReceived(input);
         if (command.empty()) return;
         if (command == "face" || command == "level") {

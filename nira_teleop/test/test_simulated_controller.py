@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nira_teleop.simulated_controller import ControllerState, FACE_BUTTONS, PayloadTracker
+from nira_teleop.controller_state import ControllerState, FACE_BUTTONS, PayloadTracker
 
 
 @pytest.mark.parametrize('symbol,button', [('cross', 'a'), ('circle', 'b'), ('square', 'x'), ('triangle', 'y')])
@@ -94,3 +94,33 @@ def test_payload_changes_include_pulse_clear_and_neutral_release():
     assert tracker.changed(state.sample(0.8))
     state.release_stick('left')
     assert tracker.changed(state.sample(0.9))
+
+
+def test_heartbeat_keeps_sticks_without_repeating_controls():
+    state = ControllerState()
+    tracker = PayloadTracker()
+    assert tracker.outgoing(state.sample(0))
+    assert tracker.outgoing(state.sample(0.1)) is None
+    state.drag_stick('left', 0, 0.6)
+    state.set_control('key', 'dpad_left', True, 0)
+    state.set_control('button', 'l1', True, 0)
+    assert tracker.outgoing(state.sample(2))['button_long_l1']
+    heartbeat = tracker.outgoing(state.sample(2.1))
+    assert heartbeat['left_stick_vertical'] == 0.6
+    assert all('_stick_' in key for key in heartbeat)
+    state.reset()
+    assert not any(tracker.outgoing(state.sample(2.2)).values())
+    assert tracker.outgoing(state.sample(2.3)) is None
+
+
+def test_stick_changes_do_not_replay_a_held_action():
+    state = ControllerState()
+    tracker = PayloadTracker()
+    state.set_control('hat', 'dpad_up', True, 0)
+    state.set_control('trigger', 'select', True, 0)
+    first = tracker.outgoing(state.sample(2))
+    assert first['dpad_vertical'] == 1 and first['button_long_select']
+    state.drag_stick('left', 0.1, 0.2)
+    moved = tracker.outgoing(state.sample(2.1))
+    assert moved['left_stick_vertical'] == 0.2
+    assert 'dpad_vertical' not in moved and 'button_long_select' not in moved

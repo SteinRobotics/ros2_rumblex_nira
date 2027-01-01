@@ -1,4 +1,4 @@
-"""Input state for the simulated controller, independent of ROS and Pygame."""
+"""Shared input state for physical and simulated controllers."""
 
 import math
 
@@ -84,3 +84,18 @@ class PayloadTracker:
             return False
         self.last_payload = payload.copy()
         return True
+
+    def outgoing(self, payload, force=False):
+        previous = self.last_payload or {}
+        changed = self.changed(payload)
+        sticks = {key: value for key, value in payload.items() if '_stick_' in key}
+        if not (changed or force or any(sticks.values())):
+            return None
+        # A moving stick must not retrigger a held D-pad or long press.
+        # Short presses are already discrete pulses, including back-to-back taps.
+        for key, value in payload.items():
+            if key.startswith(('dpad_', 'button_long_')) and previous.get(key) == value:
+                continue
+            if value and key not in sticks:
+                sticks[key] = value
+        return sticks

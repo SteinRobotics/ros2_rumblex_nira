@@ -32,10 +32,11 @@ class CActionPlanner {
     InvocationId nextInvocationId() {
         return ++last_invocation_id_;
     }
-    void request(std::vector<std::shared_ptr<RequestBase>> requests_v, Prio prio, InvocationId id = 0);
-    void execute(std::vector<std::shared_ptr<RequestBase>>& requests_v);
+    enum class Input { Action, StandUpForStream, Stream };
+    void request(std::vector<std::shared_ptr<RequestBase>> requests_v, Prio prio, InvocationId id = 0,
+                 Input input = Input::Action);
     void cancelRunningRequest();
-    void discardPendingStickInput();
+    bool stopStream();
     void stopTeleopMotion();
     // Cached result from the last handler update, before dispatching the next
     // group. This is scheduling completion, not a motion-rest indication.
@@ -49,8 +50,11 @@ class CActionPlanner {
             : std::vector<std::shared_ptr<RequestBase>>(requests), id(invocation) {
         }
         InvocationId id = 0;
+        Input input = Input::Action;
     };
+    void execute(const RequestGroup& group);
     void abortActiveSequence();
+    bool stream_active_ = false;
     InvocationId last_invocation_id_ = 0;
     std::shared_ptr<rclcpp::Node> node_;
     std::list<RequestGroup> requests_highest_prio_;

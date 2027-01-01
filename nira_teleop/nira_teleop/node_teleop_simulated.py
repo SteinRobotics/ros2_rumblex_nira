@@ -8,11 +8,10 @@ import pygame
 import rclpy
 import yaml
 from std_msgs.msg import String
-from rclpy.node import Node
-from nira_interfaces.msg import JoystickRequest
+from nira_teleop.controller_publisher import ControllerNode
 
 from nira_teleop.sequence_catalog import SequenceCatalog, installed_catalog
-from nira_teleop.simulated_controller import ControllerState, FACE_BUTTONS, PayloadTracker
+from nira_teleop.controller_state import FACE_BUTTONS
 
 
 KEY_CONTROLS = {
@@ -231,12 +230,9 @@ class ControllerGui:
         pygame.display.flip()
 
 
-class NodeTeleopSimulated(Node):
+class NodeTeleopSimulated(ControllerNode):
     def __init__(self):
         super().__init__('node_teleop_simulated')
-        self.state = ControllerState()
-        self.tracker = PayloadTracker()
-        self.pub = self.create_publisher(JoystickRequest, 'joystick_request', 10)
         self.sequence_pub = self.create_publisher(String, 'sequence_request', 10)
         self.catalog_error = None
         try:
@@ -249,19 +245,6 @@ class NodeTeleopSimulated(Node):
 
     def publish_sequence(self, name):
         self.sequence_pub.publish(String(data=name))
-
-    def now_seconds(self):
-        return self.get_clock().now().nanoseconds / 1e9
-
-    def publish_state(self, force=False):
-        payload = self.state.sample(self.now_seconds())
-        changed = self.tracker.changed(payload)
-        if changed or force:
-            msg = JoystickRequest()
-            for name, value in payload.items():
-                setattr(msg, name, value)
-            msg.header.stamp = self.get_clock().now().to_msg()
-            self.pub.publish(msg)
 
 
 def main(args=None):

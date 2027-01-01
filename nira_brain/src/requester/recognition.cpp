@@ -38,7 +38,7 @@ CRecognition::CRecognition(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<C
         "sequence_request", 10, std::bind(&CRecognition::onSequenceRequest, this, _1));
 
     subCmdVel_ = node_->create_subscription<geometry_msgs::msg::Twist>(
-        "cmd_vel", 10, std::bind(&CRecognition::onCmdVel, this, _1));
+        "cmd_vel", 1, std::bind(&CRecognition::onCmdVel, this, _1));
 }
 
 void CRecognition::onSupplyVoltage(const std_msgs::msg::Float32& msg) const {

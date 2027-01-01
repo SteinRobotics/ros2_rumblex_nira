@@ -16,6 +16,26 @@ sensor pipeline and enables navigation only when requested. The offline map-wall
 range simulator is a single-beam approximation, not a physical sensor validation.
 
 
+## Reactive navigation
+
+Send finite goals in `odom` on `/goal_pose`. Set the RViz fixed frame to
+`odom` when using the goal tool. A goal with a different frame cancels the
+previous goal. The optional static occupancy grid still assumes alignment
+with odometry and an unrotated map origin.
+
+During a goal the controller requires three timestamped inputs. The default
+`sensor_timeout_s` is 0.5 seconds for both measurement age and reception age.
+
+| Topic | Required feedback |
+| --- | --- |
+| `/odom` | Finite planar position and valid orientation from `odom` to `base_link` |
+| `/scan` | At least one valid finite range in the forward sector of `lidar_link` |
+| `/bno055/imu` | Valid orientation in `imu_link` within the tilt limit |
+
+Missing or invalid feedback pauses driving. Fresh feedback permits motion
+again until the goal expires. Use the same time source on all nodes.
+Without a goal the controller publishes no velocity commands.
+
 BNO055 Breakoutboard CJMCU-055
 There are two solder pads for PS0 and PS1 which have to be bridged to either + or - pads to set the operating mode - I2C, UART serial etc. For I2C both are bridged to -.
 The ATX pin is SDA, and the LRX pin SCL. The only catch is the pin marked I-++++++++++++++++++++++++2C which is connected to nothing other than the BNO055 and has to be grounded for the standard I2C address to apply.

@@ -85,16 +85,24 @@ is in radians per second:
 ros2 topic pub --once /joystick_request nira_interfaces/msg/JoystickRequest "{dpad_vertical: 1}"
 # Cycle the gait mode:
 ros2 topic pub --once /joystick_request nira_interfaces/msg/JoystickRequest "{button_start: true}"
-# Walk with a turn:
-ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.05}, angular: {z: 0.1}}"
-# Stop:
+# Walk with a turn until Ctrl+C
+ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.05}, angular: {z: 0.1}}"
+# Send an explicit stop after ending the publisher
 ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist '{}'
 ```
 
 For continuous joystick movement, choose a walking gait with Start if necessary
 (Start also cycles through pose mode). Positive vertical stick input means forward.
-Run the publisher below, stop it with **Ctrl+C**, then send neutral input to stop
-walking; stopping the publisher alone does not send a stop request:
+Run the publisher below, stop it with **Ctrl+C**, then send neutral input for
+an explicit stop. Continuous joystick and `/cmd_vel` input expire after 500 ms
+without a valid sample. The brain then requests a controlled stop. The gait
+can take additional time to settle. The Android bridge retains its 250 ms timeout.
+
+An active stick takes priority over `/cmd_vel`. Neutral input stops only the
+source currently in control. A running navigation publisher can resume control
+on its next nonzero command after stick release or expiry. Stop other publishers
+before testing. Use one publisher per topic. Keep controller and robot clocks
+synchronized for timestamped joystick input.
 
 ```bash
 ros2 topic pub --rate 10 /joystick_request nira_interfaces/msg/JoystickRequest \

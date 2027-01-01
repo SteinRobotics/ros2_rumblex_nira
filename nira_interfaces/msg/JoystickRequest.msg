@@ -30,10 +30,10 @@ int8 dpad_vertical     # DOWN = -1, UP = 1
 int8 dpad_horizontal   # LEFT = -1, RIGHT = 1
 
 # LEFT_STICK
-float32 left_stick_vertical   # TOP  = -1.0, DOWN = 1.0,  hangs on 0.004 -> means 0.0
+float32 left_stick_vertical   # UP = 1.0, DOWN = -1.0
 float32 left_stick_horizontal # LEFT = -1.0, RIGHT = 1.0, hangs on 0.004 -> means 0.0
 
 # RIGHT_STICK
 float32 right_stick_horizontal  # LEFT = -1.0, RIGHT = 1.0, hangs on 0.004 -> means 0.0
-float32 right_stick_vertical #
+float32 right_stick_vertical # UP = 1.0, DOWN = -1.0
 

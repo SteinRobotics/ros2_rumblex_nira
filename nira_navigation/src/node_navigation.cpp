@@ -4,7 +4,7 @@
  * Simple reactive navigation for a Nira robot.
  *
  * Accepts 2D goal poses from RViz ("2D Nav Goal" → /goal_pose) and drives the
- * robot toward the goal while avoiding obstacles detected by the head-sweep
+ * robot toward the goal while avoiding obstacles detected by the planar
  * LaserScan. Position and heading come from an external /odom publisher,
  * normally the supporting-foot kinematic estimator.
  *
@@ -22,6 +22,8 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
+#include <tf2/LinearMath/Matrix3x3.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/utils.hpp>
 
@@ -42,9 +44,7 @@ constexpr double kDegToRad = std::numbers::pi / 180.0;
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
 
 double normalizeAngle(double a) {
-    while (a > std::numbers::pi) a -= kTwoPi;
-    while (a < -std::numbers::pi) a += kTwoPi;
-    return a;
+    return std::remainder(a, kTwoPi);
 }
 
 }  // namespace
@@ -63,10 +63,16 @@ class NodeNavigation : public rclcpp::Node {
         tilt_threshold_deg_ = declare_parameter("tilt_threshold_deg", 30.0);
         goal_timeout_s_ = declare_parameter("goal_timeout_s", 120.0);
 
+        sensor_timeout_s_ = declare_parameter("sensor_timeout_s", 0.5);
+        if (!std::isfinite(sensor_timeout_s_) || sensor_timeout_s_ <= 0 ||
+            !std::isfinite(tilt_threshold_deg_) || tilt_threshold_deg_ <= 0 || tilt_threshold_deg_ > 90)
+            throw std::invalid_argument("Invalid sensor timeout or tilt threshold");
+
         // --- Publishers ---
-        cmd_vel_pub_ = create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10);
+        cmd_vel_pub_ = create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 1);
         odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-            "odom", 10, [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+            "odom", 1, [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+                odom_time_.reset();
                 const auto& p = msg->pose.pose.position;
                 const auto& q = msg->pose.pose.orientation;
                 tf2::Quaternion orientation(q.x, q.y, q.z, q.w);
@@ -79,12 +85,19 @@ class NodeNavigation : public rclcpp::Node {
                 odom_x_ = p.x;
                 odom_y_ = p.y;
                 odom_theta_ = yaw;
-                odom_time_ = now();
+                odom_time_ = sampleTime(msg->header.stamp);
             });
 
         // --- Subscribers ---
         goal_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
             "goal_pose", 10, [this](geometry_msgs::msg::PoseStamped::ConstSharedPtr msg) {
+                if (msg->header.frame_id != "odom" || !std::isfinite(msg->pose.position.x) ||
+                    !std::isfinite(msg->pose.position.y)) {
+                    RCLCPP_WARN(get_logger(), "Expected a finite goal in odom");
+                    if (goal_) publishStop();
+                    goal_.reset();
+                    return;
+                }
                 goal_ = *msg;
                 goal_start_time_ = now();
                 RCLCPP_INFO(get_logger(), "Goal received: (%.2f, %.2f)", msg->pose.position.x,
@@ -92,24 +105,32 @@ class NodeNavigation : public rclcpp::Node {
             });
 
         scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
-            "scan", rclcpp::SensorDataQoS(),
-            [this](sensor_msgs::msg::LaserScan::ConstSharedPtr msg) { latest_scan_ = msg; });
+            "scan", rclcpp::SensorDataQoS().keep_last(1),
+            [this](sensor_msgs::msg::LaserScan::ConstSharedPtr msg) {
+                latest_scan_ = msg;
+                scan_time_ = sampleTime(msg->header.stamp);
+            });
 
-        imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
-            "bno055/imu", 10, [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) { latest_imu_ = msg; });
+        imu_sub_ =
+            create_subscription<sensor_msgs::msg::Imu>("bno055/imu", rclcpp::SensorDataQoS().keep_last(1),
+                                                       [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) {
+                                                           latest_imu_ = msg;
+                                                           imu_time_ = sampleTime(msg->header.stamp);
+                                                       });
 
         map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
             "map", rclcpp::QoS(1).transient_local(),
             [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr msg) {
+                const auto& info = msg->info;
+                if (!std::isfinite(info.resolution) || info.resolution <= 0 || info.width == 0 ||
+                    info.height == 0 || msg->data.size() != static_cast<size_t>(info.width) * info.height) {
+                    RCLCPP_WARN(get_logger(), "Ignoring malformed occupancy grid");
+                    return;
+                }
                 latest_map_ = msg;
                 RCLCPP_INFO(get_logger(), "Map received (%ux%u, %.3f m/px)", msg->info.width,
                             msg->info.height, msg->info.resolution);
             });
-
-        // --- Odometry state ---
-        odom_x_ = 0.0;
-        odom_y_ = 0.0;
-        odom_theta_ = 0.0;
 
         // 10 Hz control loop
         control_timer_ = create_wall_timer(100ms, std::bind(&NodeNavigation::controlTick, this));
@@ -118,27 +139,28 @@ class NodeNavigation : public rclcpp::Node {
     }
 
    private:
-    // -----------------------------------------------------------------------
-    // Main control loop
-    // -----------------------------------------------------------------------
+    struct SampleTime {
+        rclcpp::Time stamp;
+        std::chrono::steady_clock::time_point received;
+    };
+
+    std::optional<SampleTime> sampleTime(const builtin_interfaces::msg::Time& stamp) const {
+        if (stamp.sec < 0 || stamp.nanosec >= 1000000000 || (stamp.sec == 0 && stamp.nanosec == 0))
+            return std::nullopt;
+        return SampleTime{rclcpp::Time(stamp), std::chrono::steady_clock::now()};
+    }
+
+    bool fresh(const std::optional<SampleTime>& sample, const rclcpp::Time& current) const {
+        if (!sample) return false;
+        const double age = (current - sample->stamp).seconds();
+        return age >= -0.05 && age <= sensor_timeout_s_ &&
+               std::chrono::steady_clock::now() - sample->received <=
+                   std::chrono::duration<double>(sensor_timeout_s_);
+    }
+
     void controlTick() {
+        if (!goal_) return;
         const auto current_time = now();
-        // 2. Tilt safety check
-        if (isTilted()) {
-            publishStop();
-            return;
-        }
-
-        if (!odom_time_ || (now() - *odom_time_).seconds() < 0.0 || (now() - *odom_time_).seconds() > 0.5) {
-            publishStop();
-            return;
-        }
-
-        // 3. Navigate toward goal (or idle)
-        if (!goal_) {
-            return;
-        }
-
         // Goal timeout
         if (goal_timeout_s_ > 0.0 && (current_time - goal_start_time_).seconds() > goal_timeout_s_) {
             RCLCPP_WARN(get_logger(), "Goal timed out after %.0f s – aborting", goal_timeout_s_);
@@ -147,6 +169,19 @@ class NodeNavigation : public rclcpp::Node {
             return;
         }
 
+        if (!fresh(odom_time_, current_time) || !fresh(scan_time_, current_time) ||
+            !fresh(imu_time_, current_time) || !upright()) {
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                                 "Waiting for fresh odometry, scan and upright IMU");
+            publishStop();
+            return;
+        }
+        const auto obstacle = forwardObstacle();
+        if (!obstacle) {
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "No usable forward scan");
+            publishStop();
+            return;
+        }
         const double dx = goal_->pose.position.x - odom_x_;
         const double dy = goal_->pose.position.y - odom_y_;
         const double distance = std::hypot(dx, dy);
@@ -166,7 +201,7 @@ class NodeNavigation : public rclcpp::Node {
         geometry_msgs::msg::Twist cmd;
 
         // Check for forward obstacles
-        const bool obstacle_ahead = isObstacleAhead() || isMapObstacleAhead();
+        const bool obstacle_ahead = *obstacle || isMapObstacleAhead();
 
         if (std::abs(heading_error) > heading_tolerance_) {
             // --- Rotate in place toward goal ---
@@ -190,21 +225,24 @@ class NodeNavigation : public rclcpp::Node {
     // -----------------------------------------------------------------------
     // Obstacle detection
     // -----------------------------------------------------------------------
-    bool isObstacleAhead() const {
-        if (!latest_scan_) return false;
-
+    std::optional<bool> forwardObstacle() const {
         const auto& scan = *latest_scan_;
-        const double half_sector = forward_sector_deg_ * kDegToRad;
-
+        if (scan.header.frame_id != "lidar_link" || !std::isfinite(scan.angle_min) ||
+            !std::isfinite(scan.angle_increment) || scan.angle_increment == 0 ||
+            !std::isfinite(scan.range_min) || !std::isfinite(scan.range_max) || scan.range_min < 0 ||
+            scan.range_max <= scan.range_min)
+            return std::nullopt;
+        bool observed = false;
         for (size_t i = 0; i < scan.ranges.size(); ++i) {
             const double angle = scan.angle_min + static_cast<double>(i) * scan.angle_increment;
-            if (std::abs(angle) <= half_sector) {
-                if (std::isfinite(scan.ranges[i]) && scan.ranges[i] >= scan.range_min &&
-                    scan.ranges[i] <= scan.range_max && scan.ranges[i] < obstacle_distance_) {
-                    return true;
-                }
-            }
+            if (std::abs(angle) > forward_sector_deg_ * kDegToRad) continue;
+            const auto range = scan.ranges[i];
+            if (!std::isfinite(range) || range <= 0 || range < scan.range_min || range > scan.range_max)
+                continue;
+            if (range < obstacle_distance_) return true;
+            observed = true;
         }
+        if (!observed) return std::nullopt;
         return false;
     }
 
@@ -246,37 +284,25 @@ class NodeNavigation : public rclcpp::Node {
         // Convert to grid coordinates
         const double mx = (check_x - info.origin.position.x) / info.resolution;
         const double my = (check_y - info.origin.position.y) / info.resolution;
-        const auto ix = static_cast<int>(mx);
-        const auto iy = static_cast<int>(my);
-
-        if (ix < 0 || iy < 0 || static_cast<unsigned>(ix) >= info.width ||
-            static_cast<unsigned>(iy) >= info.height) {
-            return false;  // outside map bounds – no info
-        }
-
-        const auto cell = latest_map_->data[static_cast<size_t>(iy) * info.width + ix];
+        if (!(mx >= 0 && mx < info.width && my >= 0 && my < info.height)) return false;
+        const auto cell = latest_map_->data[static_cast<size_t>(my) * info.width + static_cast<size_t>(mx)];
         return cell > 50;  // occupied threshold (0 = free, 100 = occupied, -1 = unknown)
     }
 
     // -----------------------------------------------------------------------
     // IMU tilt safety
     // -----------------------------------------------------------------------
-    bool isTilted() const {
-        if (!latest_imu_) return false;  // no IMU data yet
-
-        const auto& a = latest_imu_->linear_acceleration;
-        const double g_mag = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
-        if (g_mag < 1.0) return false;
-
-        const double tilt_rad = std::acos(std::clamp(a.z / g_mag, -1.0, 1.0));
-        if (tilt_rad > tilt_threshold_deg_ * kDegToRad) {
-            RCLCPP_WARN(get_logger(), "Tilt safety triggered: %.1f°", tilt_rad / kDegToRad);
-            return true;
-        }
-        return false;
+    bool upright() const {
+        // The IMU mounting only rotates around Z. Linear acceleration may exclude gravity.
+        if (latest_imu_->header.frame_id != "imu_link" || latest_imu_->orientation_covariance[0] == -1)
+            return false;
+        const auto& q = latest_imu_->orientation;
+        tf2::Quaternion orientation(q.x, q.y, q.z, q.w);
+        if (!std::isfinite(orientation.length2()) || std::abs(orientation.length2() - 1) > 0.01) return false;
+        orientation.normalize();
+        return tf2::Matrix3x3(orientation)[2][2] >= std::cos(tilt_threshold_deg_ * kDegToRad);
     }
 
-    // -----------------------------------------------------------------------
     void publishStop() {
         geometry_msgs::msg::Twist stop;
         cmd_vel_pub_->publish(stop);
@@ -296,7 +322,8 @@ class NodeNavigation : public rclcpp::Node {
     double odom_x_{0.0};
     double odom_y_{0.0};
     double odom_theta_{0.0};
-    std::optional<rclcpp::Time> odom_time_;
+    double sensor_timeout_s_{};
+    std::optional<SampleTime> odom_time_, scan_time_, imu_time_;
 
     // Latest sensor data
     std::optional<geometry_msgs::msg::PoseStamped> goal_;

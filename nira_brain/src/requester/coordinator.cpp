@@ -23,6 +23,8 @@ using namespace mp_units::si::unit_symbols;
 using mp_units::angular::unit_symbols::deg;
 using mp_units::angular::unit_symbols::rad;
 
+constexpr auto kInputTimeout = 500ms;
+
 CCoordinator::CCoordinator(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<CActionPlanner> actionPlanner)
     : node_(node), actionPlanner_(actionPlanner) {
     const auto required = [&node](const char* name) {
@@ -129,14 +131,45 @@ void CCoordinator::cycleGaitMode() {
     submitRequest(request, Prio::High);
 }
 
+void CCoordinator::stopInput(Source source) {
+    if (source == Source::None || source_ != source) return;
+    if (actionPlanner_->stopStream()) isStanding_ = false;
+    source_ = Source::None;
+    last_sticks_ = {};
+}
+
 void CCoordinator::cmdVelReceived(const geometry_msgs::msg::Twist& msg) {
-    submitRequestMove({.type = MovementRequest::MOVE_COMBINED,
-                       .duration = 0.0 * s,
-                       .priority = Prio::High,
-                       .velocity = msg});
+    if (source_ == Source::Joystick) return;
+    Velocity limited;
+    if (!limitVelocity(msg, kMaxVelocityLinear_, kMaxVelocityRotation_, limited) ||
+        limited.toMsg() == geometry_msgs::msg::Twist{}) {
+        stopInput(Source::Navigation);
+        return;
+    }
+    source_ = Source::Navigation;
+    input_deadline_ = std::chrono::steady_clock::now() + kInputTimeout;
+    submitRequestMove(
+        {.type = MovementRequest::MOVE_COMBINED, .priority = Prio::High, .velocity = limited.toMsg()},
+        CActionPlanner::Input::Stream);
 }
 
 void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
+    const std::array sticks{msg.left_stick_horizontal, msg.left_stick_vertical, msg.right_stick_horizontal,
+                            msg.right_stick_vertical};
+    // Button pulses and their releases also carry a complete stick sample.
+    if (!std::ranges::all_of(sticks, [](float x) { return std::isfinite(x) && std::abs(x) <= 1; })) {
+        stopInput(Source::Joystick);
+        return;
+    }
+    // Unstamped CLI inputs use receipt time. Stamped samples only get the remaining lifetime.
+    const auto& stamp = msg.header.stamp;
+    auto deadline = std::chrono::steady_clock::now() + kInputTimeout;
+    if (stamp.sec != 0 || stamp.nanosec != 0) {
+        if (stamp.sec < 0 || stamp.nanosec >= 1000000000) return stopInput(Source::Joystick);
+        const auto age = std::chrono::nanoseconds((node_->now() - rclcpp::Time(stamp)).nanoseconds());
+        if (age < -50ms || age >= kInputTimeout) return stopInput(Source::Joystick);
+        if (age > 0ns) deadline -= age;
+    }
     if (msg.button_long_select) {
         RCLCPP_INFO_STREAM(node_->get_logger(), "Shutdown requested by joystick");
         requestShutdown(Prio::High);
@@ -147,6 +180,7 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
 
     // Cycle gait mode on button_start
     if (msg.button_start) {
+        stopInput(Source::Joystick);
         cycleGaitMode();
         return;
     }
@@ -154,6 +188,7 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
     // Check if joystick request matches a sequence from YAML
     auto sequence = sequenceParser_->getSequenceForJoystickRequest(msg);
     if (sequence) {
+        stopInput(Source::Joystick);
         if (sequence->get().name == "standup") {
             executeSequence(sequence->get(), Prio::High);
         } else {
@@ -162,31 +197,22 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
         return;
     }
 
-    const std::array sticks{msg.left_stick_horizontal, msg.left_stick_vertical, msg.right_stick_horizontal,
-                            msg.right_stick_vertical};
-    // Button pulses and their releases also carry a complete stick sample.
+    const auto command = gaitModes_[activeGaitIndex_] == MovementRequest::CONTINUOUS_POSE
+                             ? poseFromJoystick(msg)
+                             : movementFromJoystick(msg);
+    if (command.type == MovementRequest::NO_REQUEST ||
+        (command.type == MovementRequest::CONTINUOUS_POSE && !command.body_pose.has_torso_pose &&
+         !command.body_pose.has_head_orientation)) {
+        stopInput(Source::Joystick);
+        return;
+    }
+    stopInput(Source::Navigation);
+    if (movement_deadline_ && actualMovementType_ == command.type) return;
+    source_ = Source::Joystick;
+    input_deadline_ = deadline;
     if (sticks == last_sticks_) return;
     last_sticks_ = sticks;
-    if (gaitModes_[activeGaitIndex_] == MovementRequest::CONTINUOUS_POSE) {
-        submitRequestMove(poseFromJoystick(msg));
-        return;
-    }
-
-    const auto command = movementFromJoystick(msg);
-    if (movement_deadline_ && actualMovementType_ == command.type) {
-        RCLCPP_WARN_STREAM(node_->get_logger(), "movement request is locked, ignoring joystick request");
-        return;
-    }
-    if (isLocomotion(actualMovementType_) && command.type == MovementRequest::NO_REQUEST) {
-        RCLCPP_INFO_STREAM(node_->get_logger(), "end move request");
-        auto request = std::make_shared<RequestVelocity>();
-        request->velocity = *command.velocity;
-        submitRequest(request, Prio::Normal);
-        return;
-    }
-    if (command.type == MovementRequest::NO_REQUEST && actualMovementType_ == MovementRequest::NO_REQUEST)
-        return;
-    submitRequestMove(command);
+    submitRequestMove(command, CActionPlanner::Input::Stream);
 }
 
 double CCoordinator::applyDeadzone(double value) const {
@@ -392,6 +418,7 @@ void CCoordinator::submitRequest(std::shared_ptr<RequestBase> request, Prio prio
 }
 
 void CCoordinator::requestShutdown(Prio prio) {
+    stopInput(source_);
     std::string text = "Ich muss mich jetzt abschalten";
     auto request = std::make_shared<RequestTalking>();
     request->text = text;
@@ -420,6 +447,7 @@ void CCoordinator::requestReactionOnError(std::string text, const ErrorReaction&
     submitRequest(talkRequest, prio);
 
     if (reaction.turn_off_servo_relay || reaction.shutdown) {
+        stopInput(source_);
         if (isStanding_) {
             submitRequestMove(
                 {.type = MovementRequest::SEQUENCE_LAYDOWN, .duration = 1.5 * s, .priority = prio});
@@ -445,7 +473,7 @@ void CCoordinator::requestMusikOff(Prio prio) {
     actionPlanner_->request({request}, prio);
 }
 
-void CCoordinator::submitRequestMove(const MovementCommand& command) {
+void CCoordinator::submitRequestMove(const MovementCommand& command, CActionPlanner::Input input) {
     if (!isfinite(command.duration)) {
         throw std::invalid_argument("movement duration must be finite");
     }
@@ -460,10 +488,12 @@ void CCoordinator::submitRequestMove(const MovementCommand& command) {
         RCLCPP_INFO_STREAM(node_->get_logger(), "standup before move request");
         isStanding_ = true;
         // recursive call to first stand up
-        submitRequestMove({.type = MovementRequest::SEQUENCE_STAND_UP,
-                           .duration = 1.5 * s,
-                           .comment = "ich stehe erst mal auf",
-                           .priority = command.priority});
+        submitRequestMove(
+            {.type = MovementRequest::SEQUENCE_STAND_UP,
+             .duration = 1.5 * s,
+             .comment = "ich stehe erst mal auf",
+             .priority = command.priority},
+            input == CActionPlanner::Input::Stream ? CActionPlanner::Input::StandUpForStream : input);
     }
 
     auto request = MovementRequest();
@@ -482,7 +512,7 @@ void CCoordinator::submitRequestMove(const MovementCommand& command) {
         velocityRequest->velocity = command.velocity.value();
         request_v.push_back(velocityRequest);
     }
-    actionPlanner_->request(request_v, command.priority);
+    actionPlanner_->request(request_v, command.priority, 0, input);
 
     if (isLocomotion(command.type) ||
         (command.type == MovementRequest::CONTINUOUS_POSE && command.duration <= 0.0 * s)) {
@@ -523,6 +553,7 @@ void CCoordinator::requestTellServoTemperature(Prio prio) {
 //  update
 // ---------------------------------------------------------------------------
 void CCoordinator::update() {
+    if (source_ != Source::None && std::chrono::steady_clock::now() >= input_deadline_) stopInput(source_);
     if (androidDeadline_ && std::chrono::steady_clock::now() >= *androidDeadline_) stopAndroid();
     if (movement_deadline_ && std::chrono::steady_clock::now() >= movement_deadline_->time) {
         if (actualMovementType_ == movement_deadline_->movement_type) {

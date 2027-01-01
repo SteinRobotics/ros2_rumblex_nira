@@ -52,6 +52,10 @@ class CCoordinator {
    private:
     friend class CoordinatorTestAccess;
 
+    enum class Source { None, Navigation, Joystick };
+    Source source_ = Source::None;
+    std::chrono::steady_clock::time_point input_deadline_{};
+    void stopInput(Source source);
     void stopAndroid();
     std::optional<std::chrono::steady_clock::time_point> androidDeadline_;
     std::chrono::steady_clock::time_point lastAndroidPoll_{};
@@ -79,7 +83,8 @@ class CCoordinator {
     double applyDeadzone(double value) const;
     MovementCommand poseFromJoystick(const nira_interfaces::msg::JoystickRequest& msg) const;
     MovementCommand movementFromJoystick(const nira_interfaces::msg::JoystickRequest& msg) const;
-    void submitRequestMove(const MovementCommand& command);
+    void submitRequestMove(const MovementCommand& command,
+                           CActionPlanner::Input input = CActionPlanner::Input::Action);
     void requestShutdown(Prio prio);
     void requestReactionOnError(std::string text, const ErrorReaction& reaction);
 
