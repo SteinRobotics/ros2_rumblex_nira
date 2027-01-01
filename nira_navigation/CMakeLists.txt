@@ -58,6 +58,7 @@ if(BUILD_TESTING)
     nav_msgs::nav_msgs__rosidl_generator_cpp
     nav_msgs::nav_msgs__rosidl_typesupport_cpp
     tf2::tf2
+    tf2_ros::tf2_ros
   )
   ament_add_pytest_test(test_wall_geometry test/test_wall_geometry.py)
   ament_add_pytest_test(test_planar_motion test/test_planar_motion.py)

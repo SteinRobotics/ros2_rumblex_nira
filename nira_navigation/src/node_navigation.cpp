@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <tf2/LinearMath/Matrix3x3.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2/LinearMath/Transform.hpp>
 #include <tf2/utils.hpp>
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
@@ -34,6 +35,8 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "tf2_ros/buffer.hpp"
+#include "tf2_ros/transform_listener.hpp"
 
 using namespace std::chrono_literals;
 
@@ -52,7 +55,10 @@ double normalizeAngle(double a) {
 // ---------------------------------------------------------------------------
 class NodeNavigation : public rclcpp::Node {
    public:
-    NodeNavigation() : Node("node_navigation") {
+    NodeNavigation()
+        : Node("node_navigation"),
+          buffer_(get_clock()),
+          listener_(buffer_, tf2_ros::TransformListener::RequiredInterfaces(*this), false) {
         // --- Parameters ---
         goal_tolerance_ = declare_parameter("goal_tolerance_m", 0.10);
         heading_tolerance_ = declare_parameter("heading_tolerance_rad", 0.15);
@@ -91,14 +97,24 @@ class NodeNavigation : public rclcpp::Node {
         // --- Subscribers ---
         goal_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
             "goal_pose", 10, [this](geometry_msgs::msg::PoseStamped::ConstSharedPtr msg) {
-                if (msg->header.frame_id != "odom" || !std::isfinite(msg->pose.position.x) ||
-                    !std::isfinite(msg->pose.position.y)) {
-                    RCLCPP_WARN(get_logger(), "Expected a finite goal in odom");
+                const auto& frame = msg->header.frame_id;
+                if ((frame != "odom" && frame != "map" && frame != "base_link") ||
+                    (frame == "base_link" && !fresh(odom_time_, now())) ||
+                    !std::isfinite(msg->pose.position.x) || !std::isfinite(msg->pose.position.y)) {
+                    RCLCPP_WARN(get_logger(), "Invalid navigation goal or unavailable base pose");
                     if (goal_) publishStop();
                     goal_.reset();
                     return;
                 }
                 goal_ = *msg;
+                // Freeze relative goals at receipt so the target cannot move with the robot.
+                if (frame == "base_link") {
+                    const auto& p = msg->pose.position;
+                    const auto point = odomFromBase() * tf2::Vector3(p.x, p.y, 0);
+                    goal_->pose.position.x = point.x();
+                    goal_->pose.position.y = point.y();
+                    goal_->header.frame_id = "odom";
+                }
                 goal_start_time_ = now();
                 RCLCPP_INFO(get_logger(), "Goal received: (%.2f, %.2f)", msg->pose.position.x,
                             msg->pose.position.y);
@@ -122,11 +138,19 @@ class NodeNavigation : public rclcpp::Node {
             "map", rclcpp::QoS(1).transient_local(),
             [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr msg) {
                 const auto& info = msg->info;
-                if (!std::isfinite(info.resolution) || info.resolution <= 0 || info.width == 0 ||
+                const auto& origin = info.origin;
+                const auto& q = origin.orientation;
+                const tf2::Quaternion rotation(q.x, q.y, q.z, q.w);
+                if ((msg->header.frame_id != "map" && msg->header.frame_id != "odom") ||
+                    !std::isfinite(origin.position.x) || !std::isfinite(origin.position.y) ||
+                    !std::isfinite(rotation.length2()) || std::abs(rotation.length2() - 1.0) > 0.01 ||
+                    !std::isfinite(info.resolution) || info.resolution <= 0 || info.width == 0 ||
                     info.height == 0 || msg->data.size() != static_cast<size_t>(info.width) * info.height) {
                     RCLCPP_WARN(get_logger(), "Ignoring malformed occupancy grid");
                     return;
                 }
+                grid_from_frame_ =
+                    tf2::Transform(rotation, tf2::Vector3(origin.position.x, origin.position.y, 0)).inverse();
                 latest_map_ = msg;
                 RCLCPP_INFO(get_logger(), "Map received (%ux%u, %.3f m/px)", msg->info.width,
                             msg->info.height, msg->info.resolution);
@@ -158,6 +182,37 @@ class NodeNavigation : public rclcpp::Node {
                    std::chrono::duration<double>(sensor_timeout_s_);
     }
 
+    tf2::Transform odomFromBase() const {
+        return tf2::Transform(tf2::Quaternion(tf2::Vector3(0, 0, 1), odom_theta_),
+                              tf2::Vector3(odom_x_, odom_y_, 0));
+    }
+
+    std::optional<tf2::Transform> odomFromMap() {
+        if (goal_->header.frame_id != "map" && (!latest_map_ || latest_map_->header.frame_id != "map"))
+            return tf2::Transform::getIdentity();
+        try {
+            // Resolve the current localization on every tick, including after corrections.
+            const auto stamped = buffer_.lookupTransform("odom", "map", tf2::TimePointZero);
+            // A static transform returned at TimePointZero has no expiry.
+            const auto stamp = rclcpp::Time(stamped.header.stamp);
+            if (stamp.nanoseconds() != 0) {
+                const double age = (now() - stamp).seconds();
+                if (age < -0.05 || age > sensor_timeout_s_) {
+                    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Map transform is stale");
+                    return std::nullopt;
+                }
+            }
+            const auto& t = stamped.transform.translation;
+            const auto& q = stamped.transform.rotation;
+            if (!std::isfinite(t.x) || !std::isfinite(t.y)) return std::nullopt;
+            return tf2::Transform(tf2::Quaternion(q.x, q.y, q.z, q.w), tf2::Vector3(t.x, t.y, 0));
+        } catch (const tf2::TransformException& error) {
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Waiting for map transform: %s",
+                                 error.what());
+            return std::nullopt;
+        }
+    }
+
     void controlTick() {
         if (!goal_) return;
         const auto current_time = now();
@@ -182,8 +237,15 @@ class NodeNavigation : public rclcpp::Node {
             publishStop();
             return;
         }
-        const double dx = goal_->pose.position.x - odom_x_;
-        const double dy = goal_->pose.position.y - odom_y_;
+        const auto odom_from_map = odomFromMap();
+        if (!odom_from_map) {
+            publishStop();
+            return;
+        }
+        tf2::Vector3 target(goal_->pose.position.x, goal_->pose.position.y, 0);
+        if (goal_->header.frame_id == "map") target = *odom_from_map * target;
+        const double dx = target.x() - odom_x_;
+        const double dy = target.y() - odom_y_;
         const double distance = std::hypot(dx, dy);
 
         // Check arrival
@@ -201,7 +263,7 @@ class NodeNavigation : public rclcpp::Node {
         geometry_msgs::msg::Twist cmd;
 
         // Check for forward obstacles
-        const bool obstacle_ahead = *obstacle || isMapObstacleAhead();
+        const bool obstacle_ahead = *obstacle || isMapObstacleAhead(*odom_from_map);
 
         if (std::abs(heading_error) > heading_tolerance_) {
             // --- Rotate in place toward goal ---
@@ -273,17 +335,14 @@ class NodeNavigation : public rclcpp::Node {
     // -----------------------------------------------------------------------
     /// Check if the cell in front of the robot (at obstacle_distance_) is
     /// occupied according to the static map.
-    bool isMapObstacleAhead() const {
+    bool isMapObstacleAhead(const tf2::Transform& odom_from_map) const {
         if (!latest_map_) return false;
-
         const auto& info = latest_map_->info;
-        // Point one obstacle_distance_ ahead in the robot heading direction
-        const double check_x = odom_x_ + std::cos(odom_theta_) * obstacle_distance_;
-        const double check_y = odom_y_ + std::sin(odom_theta_) * obstacle_distance_;
-
-        // Convert to grid coordinates
-        const double mx = (check_x - info.origin.position.x) / info.resolution;
-        const double my = (check_y - info.origin.position.y) / info.resolution;
+        auto point = odomFromBase() * tf2::Vector3(obstacle_distance_, 0, 0);
+        if (latest_map_->header.frame_id == "map") point = odom_from_map.invXform(point);
+        const auto grid = grid_from_frame_ * point;
+        const double mx = grid.x() / info.resolution;
+        const double my = grid.y() / info.resolution;
         if (!(mx >= 0 && mx < info.width && my >= 0 && my < info.height)) return false;
         const auto cell = latest_map_->data[static_cast<size_t>(my) * info.width + static_cast<size_t>(mx)];
         return cell > 50;  // occupied threshold (0 = free, 100 = occupied, -1 = unknown)
@@ -317,6 +376,10 @@ class NodeNavigation : public rclcpp::Node {
     double max_angular_vel_{};
     double tilt_threshold_deg_{};
     double goal_timeout_s_{};
+
+    tf2_ros::Buffer buffer_;
+    tf2_ros::TransformListener listener_;
+    tf2::Transform grid_from_frame_ = tf2::Transform::getIdentity();
 
     // Odometry state
     double odom_x_{0.0};

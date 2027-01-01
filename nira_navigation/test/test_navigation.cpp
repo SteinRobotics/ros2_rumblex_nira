@@ -3,6 +3,8 @@
 #include <chrono>
 #include <thread>
 
+#include "tf2_ros/static_transform_broadcaster.hpp"
+
 #define NIRA_NAVIGATION_NO_MAIN
 #include "../src/node_navigation.cpp"
 
@@ -110,8 +112,62 @@ TEST(NavigationOdometry, RequiresFeedbackAndDoesNotIntegrateCommands) {
     }
     feedback();
     EXPECT_GT(command.linear.x, 0.0);
-    goal.header.frame_id = "map";
+    goal.header.frame_id = "unknown";
     goals->publish(goal);
+    feedback();
+    stopped();
+    // The robot starts at (1, 2) in the map, facing positive map Y.
+    goal.header.frame_id = "map";
+    goal.pose.position.x = 1.0;
+    goal.pose.position.y = 2.5;
+    goals->publish(goal);
+    feedback();
+    stopped();
+    tf2_ros::StaticTransformBroadcaster broadcaster{
+        tf2_ros::StaticTransformBroadcaster::RequiredInterfaces(*test)};
+    geometry_msgs::msg::TransformStamped transform;
+    transform.header.frame_id = "map";
+    transform.child_frame_id = "odom";
+    transform.header.stamp = test->now();
+    transform.transform.translation.x = 1;
+    transform.transform.translation.y = 2;
+    transform.transform.rotation.w = transform.transform.rotation.z = std::sqrt(0.5);
+    broadcaster.sendTransform(transform);
+    pump(200ms);
+    feedback();
+    EXPECT_GT(command.linear.x, 0.0);
+
+    auto maps = test->create_publisher<nav_msgs::msg::OccupancyGrid>("map", rclcpp::QoS(1).transient_local());
+    nav_msgs::msg::OccupancyGrid grid;
+    grid.header.frame_id = "map";
+    grid.info.origin.position.x = 1.05;
+    grid.info.origin.position.y = 2.05;
+    grid.info.origin.orientation = transform.transform.rotation;
+    grid.info.width = 3;
+    grid.info.height = 1;
+    grid.info.resolution = 0.1F;
+    grid.data = {0, 100, 0};
+    maps->publish(grid);
+    pump(200ms);
+    feedback();
+    EXPECT_DOUBLE_EQ(command.linear.x, 0.0);
+    EXPECT_NE(command.angular.z, 0.0);
+    grid.data[1] = 0;
+    maps->publish(grid);
+    feedback();
+    EXPECT_GT(command.linear.x, 0.0);
+
+    // A relative goal is fixed once, even as the base approaches it.
+    goal.header.frame_id = "base_link";
+    goal.pose.position.x = 0.5;
+    goal.pose.position.y = 0;
+    goals->publish(goal);
+    feedback();
+    EXPECT_GT(command.linear.x, 0.0);
+    pose.pose.pose.position.x = 0.5;
+    feedback();
+    stopped();
+    pose.pose.pose.position.x = 0;
     feedback();
     stopped();
     goal.header.frame_id = "odom";

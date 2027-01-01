@@ -18,10 +18,18 @@ range simulator is a single-beam approximation, not a physical sensor validation
 
 ## Reactive navigation
 
-Send finite goals in `odom` on `/goal_pose`. Set the RViz fixed frame to
-`odom` when using the goal tool. A goal with a different frame cancels the
-previous goal. The optional static occupancy grid still assumes alignment
-with odometry and an unrotated map origin.
+Send finite planar coordinates on `/goal_pose`. An unsupported frame
+cancels the previous goal. Use one of these frames.
+
+- `odom` gives a fixed target in local odometry.
+- `base_link` fixes a relative target using the latest fresh odometry at receipt.
+- `map` keeps a target in the map as localization updates. Publish a TF
+  between `map` and `odom`. The controller pauses if this transform is
+  unavailable for a goal or the optional map. Publishing a map alone
+  does not establish localization.
+
+The optional occupancy grid accepts `odom` or `map` and supports rotated
+grid origins. The reactive controller checks one cell ahead of the base.
 
 During a goal the controller requires three timestamped inputs. The default
 `sensor_timeout_s` is 0.5 seconds for both measurement age and reception age.
