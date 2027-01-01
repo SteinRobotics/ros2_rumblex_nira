@@ -37,19 +37,14 @@ std::string CCoordinator::androidState() const {
                {"face", androidFace_},
                {"level", androidLevel_},
                {"ready", androidDeadline_.has_value()}};
-    const auto now = Clock::now();
-    const auto fresh = [now](const std::optional<Reading>& reading) {
-        return reading && now - reading->received < std::chrono::seconds(10);
-    };
-    if (fresh(battery_voltage_)) {
-        state["battery_v"] = battery_voltage_->value;
-        state["battery_low"] =
-            battery_voltage_->value < node_->get_parameter("supply_voltage_low").as_double();
+    const auto health = errorManagement_->health();
+    if (health.voltage) {
+        state["battery_v"] = *health.voltage;
+        state["battery_low"] = *health.voltage < node_->get_parameter("supply_voltage_low").as_double();
     }
-    if (fresh(servo_temperature_)) {
-        state["servo_max_c"] = servo_temperature_->value;
-        state["servo_hot"] =
-            servo_temperature_->value > node_->get_parameter("servo_temperature_high").as_double();
+    if (health.temperature) {
+        state["servo_max_c"] = *health.temperature;
+        state["servo_hot"] = *health.temperature > node_->get_parameter("servo_temperature_high").as_double();
     }
     return state.dump();
 }

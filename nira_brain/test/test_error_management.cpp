@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -50,6 +51,40 @@ class ErrorManagementTest : public ::testing::Test {
     std::shared_ptr<rclcpp::Node> node_;
     std::unique_ptr<CErrorManagement> manager_;
 };
+
+TEST_F(ErrorManagementTest, WarningDoesNotDelayShutdownAndDuplicatesAreLimited) {
+    using namespace std::chrono_literals;
+    const auto now = CErrorManagement::Clock::now();
+    const auto warning = manager_->observeSupply(12.0f, now);
+    ASSERT_TRUE(warning);
+    EXPECT_EQ(warning->response, CErrorManagement::Response::Warn);
+    const auto shutdown = manager_->observeSupply(12.0f, now + 1s);
+    ASSERT_TRUE(shutdown);
+    EXPECT_EQ(shutdown->response, CErrorManagement::Response::Shutdown);
+    EXPECT_FALSE(manager_->observeSupply(12.0f, now + 10s));
+    EXPECT_TRUE(manager_->observeSupply(12.0f, now + 11s));
+}
+
+TEST_F(ErrorManagementTest, InvalidTelemetryCannotRefreshReadingsOrPoisonFilters) {
+    using namespace std::chrono_literals;
+    const auto now = CErrorManagement::Clock::now();
+    EXPECT_FALSE(manager_->observeSupply(15.0f, now));
+    nira_interfaces::msg::ServoStatus servo;
+    servo.servo_max_temperature = "servo_1";
+    servo.max_temperature = 42;
+    servo.max_voltage = 12;
+    EXPECT_FALSE(manager_->observeServo(servo, now));
+    const auto supply_before = manager_->getFilteredSupplyVoltage();
+    const auto servo_before = manager_->getFilteredServoVoltage();
+    servo.max_temperature = servo.max_voltage = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(manager_->observeServo(servo, now + 9s));
+    EXPECT_FALSE(manager_->observeSupply(servo.max_voltage, now + 9s));
+    EXPECT_EQ(manager_->health(now + 9s).temperature, 42);
+    EXPECT_FALSE(manager_->health(now + 10s).temperature);
+    EXPECT_FALSE(manager_->health(now + 10s).voltage);
+    EXPECT_EQ(manager_->getFilteredSupplyVoltage(), supply_before);
+    EXPECT_EQ(manager_->getFilteredServoVoltage(), servo_before);
+}
 
 TEST_F(ErrorManagementTest, DetectsHighServoTemperature) {
     nira_interfaces::msg::ServoStatus msg;

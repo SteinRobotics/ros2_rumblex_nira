@@ -4,12 +4,14 @@
 
 #pragma once
 
+#include <chrono>
 #include <magic_enum/magic_enum.hpp>
+#include <optional>
 
-#include "rclcpp/rclcpp.hpp"
 #include "nira_interfaces/msg/servo_status.hpp"
 #include "nira_utils/filters.hpp"
 #include "nira_utils/units.hpp"
+#include "rclcpp/rclcpp.hpp"
 
 namespace brain {
 
@@ -31,6 +33,21 @@ class CErrorManagement {
     CErrorManagement(std::shared_ptr<rclcpp::Node> node);
     virtual ~CErrorManagement() = default;
 
+    using Clock = std::chrono::steady_clock;
+    enum class Response { Warn, DisableServos, DisableServosImmediately, Shutdown };
+    struct Reaction {
+        Response response;
+        std::string message;
+    };
+    struct Health {
+        std::optional<double> voltage;
+        std::optional<double> temperature;
+    };
+    std::optional<Reaction> observeSupply(float voltage, Clock::time_point now = Clock::now());
+    std::optional<Reaction> observeServo(const nira_interfaces::msg::ServoStatus& msg,
+                                         Clock::time_point now = Clock::now());
+    Health health(Clock::time_point now = Clock::now()) const;
+
     EError getErrorServo(const nira_interfaces::msg::ServoStatus& msg);
     EError filterSupplyVoltage(units::Voltage voltage);
     std::string getErrorName(EError error) {
@@ -41,6 +58,13 @@ class CErrorManagement {
     units::Temperature getFilteredServoTemperature();
 
    private:
+    friend class CoordinatorTestAccess;
+    struct Reading {
+        double value;
+        Clock::time_point received;
+    };
+    std::optional<Reading> battery_voltage_, servo_temperature_;
+    Clock::time_point next_warning_{}, next_shutdown_{};
     struct Parameters {
         struct VoltageGroup {
             units::Voltage nominal = 0.0 * V;

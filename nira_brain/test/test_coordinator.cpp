@@ -21,6 +21,15 @@ using namespace mp_units::si::unit_symbols;
 // Inspect scheduling in tests without exposing planner state to callers.
 class ActionPlannerTestAccess {
    public:
+    static size_t shutdownCount(const CActionPlanner& planner) {
+        size_t count = 0;
+        for (const auto& group : planner.requests_highest_prio_)
+            for (const auto& item : group)
+                if (auto system = std::dynamic_pointer_cast<RequestSystem>(item);
+                    system && system->systemShutdown && system->turnOffServoRelay)
+                    ++count;
+        return count;
+    }
     static bool hasTarget(const CActionPlanner& planner) {
         return planner.pending_stream_.has_value();
     }
@@ -59,8 +68,8 @@ class CoordinatorTestAccess {
         coordinator.androidDeadline_ = std::chrono::steady_clock::time_point{};
     }
     static void ageHealthReadings(CCoordinator& coordinator) {
-        coordinator.battery_voltage_->received -= std::chrono::seconds(11);
-        coordinator.servo_temperature_->received -= std::chrono::seconds(11);
+        coordinator.errorManagement_->battery_voltage_->received -= std::chrono::seconds(11);
+        coordinator.errorManagement_->servo_temperature_->received -= std::chrono::seconds(11);
     }
     static bool locked(const CCoordinator& coordinator) {
         return coordinator.movement_deadline_.has_value();
@@ -107,6 +116,22 @@ class CoordinatorTest : public ::testing::Test {
     std::shared_ptr<CActionPlanner> planner_;
     std::unique_ptr<CCoordinator> coordinator_;
 };
+
+TEST_F(CoordinatorTest, LowVoltageWarningNeverSuppressesShutdown) {
+    create();
+    coordinator_->supplyVoltageReceived(std::numeric_limits<float>::quiet_NaN());
+    coordinator_->supplyVoltageReceived(7.0f);
+    ASSERT_EQ(ActionPlannerTestAccess::highCount(*planner_), 1u);
+    EXPECT_EQ(ActionPlannerTestAccess::shutdownCount(*planner_), 0u);
+    coordinator_->supplyVoltageReceived(7.0f);
+    coordinator_->supplyVoltageReceived(7.0f);
+    EXPECT_EQ(ActionPlannerTestAccess::shutdownCount(*planner_), 1u);
+    geometry_msgs::msg::Twist command;
+    command.linear.x = 0.01;
+    coordinator_->cmdVelReceived(command);
+    EXPECT_FALSE(ActionPlannerTestAccess::hasTarget(*planner_));
+    EXPECT_EQ(ActionPlannerTestAccess::highCount(*planner_), 0u);
+}
 
 TEST_F(CoordinatorTest, AndroidReportsOnlyFreshHealthReadings) {
     create();

@@ -50,7 +50,6 @@ CCoordinator::CCoordinator(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<C
 
     loadSequences();
 
-    timerErrorRequest_ = std::make_shared<utils::CSimpleTimer>();
     timerNoRequest_ = std::make_shared<utils::CSimpleTimer>(kActivateMovementWaiting_);
 }
 
@@ -108,10 +107,11 @@ void CCoordinator::applyMotion(const MotionController::Decision& decision) {
 }
 
 void CCoordinator::cmdVelReceived(const geometry_msgs::msg::Twist& msg) {
-    applyMotion(motion_.navigation(msg));
+    if (isServoRelayOn_) applyMotion(motion_.navigation(msg));
 }
 
 void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
+    if (!isServoRelayOn_ && !msg.button_long_select) return;
     const auto deadline = MotionController::validate(msg, node_->now());
     if (!deadline) return applyMotion(motion_.stop(Source::Joystick));
     if (msg.button_long_select) {
@@ -205,16 +205,13 @@ CCoordinator::VoiceDispatch CCoordinator::speechRecognized(std::string_view text
     } else if (command == "tellMeServoTemperature") {
         requestTellServoTemperature(Prio::Normal);
     } else if (command == "commandHealth") {
-        const auto now = std::chrono::steady_clock::now();
-        const auto fresh = [now](const std::optional<Reading>& reading) {
-            return reading && now - reading->received < 10s;
-        };
+        const auto health = errorManagement_->health();
         auto speech = std::make_shared<RequestTalking>();
-        speech->text = fresh(battery_voltage_) ? std::format("Die Batteriespannung beträgt {:.1f} Volt. ",
-                                                             battery_voltage_->value)
-                                               : "Ich warte auf die Batteriespannung. ";
-        speech->text += fresh(servo_temperature_)
-                            ? std::format("Der wärmste Servo hat {:.0f} Grad.", servo_temperature_->value)
+        speech->text = health.voltage
+                           ? std::format("Die Batteriespannung beträgt {:.1f} Volt. ", *health.voltage)
+                           : "Ich warte auf die Batteriespannung. ";
+        speech->text += health.temperature
+                            ? std::format("Der wärmste Servo hat {:.0f} Grad.", *health.temperature)
                             : "Ich warte auf die Servotemperatur.";
         submitRequest(speech, Prio::Normal);
     } else if (command == "talk") {
@@ -241,42 +238,12 @@ CCoordinator::VoiceDispatch CCoordinator::speechRecognized(std::string_view text
 }
 
 void CCoordinator::supplyVoltageReceived(float voltage) {
-    if (std::isfinite(voltage)) battery_voltage_ = Reading{voltage, std::chrono::steady_clock::now()};
-    auto statusSupplyVoltage = errorManagement_->filterSupplyVoltage(static_cast<double>(voltage) * V);
-    if (statusSupplyVoltage == EError::VoltageCriticalLow) {
-        RCLCPP_ERROR_STREAM(node_->get_logger(), "SupplyVoltage is critical low, shutting down the system");
-
-        std::string text = "Versorgungsspannung extrem niedrig, schalte ab";
-        requestReactionOnError(text,
-                               {.turn_off_servo_relay = true, .shutdown = true, .priority = Prio::Highest});
-        return;
-    }
-
-    if (statusSupplyVoltage == EError::VoltageLow) {
-        RCLCPP_WARN_STREAM(node_->get_logger(), "SupplyVoltage is low");
-        std::string text = "Versorgungsspannung ist zu niedrig";
-        requestReactionOnError(text, {.priority = Prio::High});
-    }
+    if (auto reaction = errorManagement_->observeSupply(voltage)) requestReactionOnError(*reaction);
 }
 
 void CCoordinator::servoStatusReceived(const ServoStatus& msg) {
-    if (!isServoRelayOn_) {
-        return;
-    }
-    if (!msg.servo_max_temperature.empty() && std::isfinite(msg.max_temperature))
-        servo_temperature_ = Reading{msg.max_temperature, std::chrono::steady_clock::now()};
-    std::string text = "";
-    auto error = errorManagement_->getErrorServo(msg);
-    if (error == EError::None) {
-        return;
-    }
-    if (error == EError::VoltageCriticalLow) {
-        text = "Servo Spannung ist zu niedrig";
-        requestReactionOnError(text, {.turn_off_servo_relay = true, .priority = Prio::Highest});
-    } else {
-        text = "Servo Fehler " + errorManagement_->getErrorName(error);
-        requestReactionOnError(text, {.turn_off_servo_relay = true, .priority = Prio::High});
-    }
+    if (!isServoRelayOn_) return;
+    if (auto reaction = errorManagement_->observeServo(msg)) requestReactionOnError(*reaction);
 }
 
 void CCoordinator::movementTypeActualReceived(const MovementRequest& msg) {
@@ -316,28 +283,24 @@ void CCoordinator::requestShutdown(Prio prio) {
     submitRequest(sysRequest, prio);
 }
 
-void CCoordinator::requestReactionOnError(std::string text, const ErrorReaction& reaction) {
-    const auto prio = reaction.priority;
-    if (timerErrorRequest_->isRunning() && !timerErrorRequest_->haveSecondsElapsed(10.0)) {
-        return;
-    } else {
-        timerErrorRequest_->start();
-    }
-
+void CCoordinator::requestReactionOnError(const CErrorManagement::Reaction& reaction) {
+    using Response = CErrorManagement::Response;
+    const bool shutdown = reaction.response == Response::Shutdown;
+    const auto prio =
+        shutdown || reaction.response == Response::DisableServosImmediately ? Prio::Highest : Prio::High;
     auto talkRequest = std::make_shared<RequestTalking>();
-    talkRequest->text = text;
+    talkRequest->text = reaction.message;
     submitRequest(talkRequest, prio);
-
-    if (reaction.turn_off_servo_relay || reaction.shutdown) {
+    if (reaction.response != Response::Warn) {
         applyMotion(motion_.stop());
         if (isStanding_) {
             submitRequestMove(
                 {.type = MovementRequest::SEQUENCE_LAYDOWN, .duration = 1.5 * s, .priority = prio});
         }
         auto sysRequest = std::make_shared<RequestSystem>();
-        sysRequest->turnOffServoRelay = reaction.turn_off_servo_relay;
-        isServoRelayOn_ = !reaction.turn_off_servo_relay;
-        sysRequest->systemShutdown = reaction.shutdown;
+        sysRequest->turnOffServoRelay = true;
+        isServoRelayOn_ = false;
+        sysRequest->systemShutdown = shutdown;
         submitRequest(sysRequest, prio);
     }
 }

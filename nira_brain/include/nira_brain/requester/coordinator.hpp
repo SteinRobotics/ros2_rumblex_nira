@@ -63,16 +63,10 @@ class CCoordinator {
     void executeSequence(const Sequence& sequence, Prio prio = Prio::High);
     void submitRequest(std::shared_ptr<RequestBase> request, Prio prio);
 
-    struct ErrorReaction {
-        bool turn_off_servo_relay = false;
-        bool shutdown = false;
-        Prio priority = Prio::Normal;
-    };
-
     void submitRequestMove(const MovementCommand& command,
                            CActionPlanner::Input input = CActionPlanner::Input::Action);
     void requestShutdown(Prio prio);
-    void requestReactionOnError(std::string text, const ErrorReaction& reaction);
+    void requestReactionOnError(const CErrorManagement::Reaction& reaction);
 
     void requestTellSupplyVoltage(Prio prio = Prio::Normal);
     void requestTellServoVoltage(Prio prio = Prio::Normal);
@@ -88,7 +82,6 @@ class CCoordinator {
     rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr cameraCapture_;
     rclcpp::Client<std_srvs::srv::Empty>::SharedPtr lidarStart_, lidarStop_;
     std::shared_ptr<CSequenceParser> sequenceParser_;
-    std::shared_ptr<utils::CSimpleTimer> timerErrorRequest_;
     std::shared_ptr<utils::CSimpleTimer> timerNoRequest_;
     struct MovementDeadline {
         std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<double>> time;
@@ -97,11 +90,6 @@ class CCoordinator {
     std::optional<MovementDeadline> movement_deadline_;
 
     MovementRequest::Type actualMovementType_ = brain::MovementRequest::NO_REQUEST;
-    struct Reading {
-        double value;
-        std::chrono::steady_clock::time_point received;
-    };
-    std::optional<Reading> battery_voltage_, servo_temperature_;
     bool isStanding_ = false;
     bool isServoRelayOn_ = true;
 
