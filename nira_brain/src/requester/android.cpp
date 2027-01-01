@@ -31,9 +31,9 @@ constexpr std::array<std::string_view, 19> actions{"standup",
 }  // namespace
 
 std::string CCoordinator::androidState() const {
-    static_assert(modes.size() == gaitModes_.size());
+    static_assert(modes.size() == MotionController::modeCount());
     Json state{{"modes", modes},
-               {"mode", modes[activeGaitIndex_]},
+               {"mode", modes[motion_.modeIndex()]},
                {"face", androidFace_},
                {"level", androidLevel_},
                {"ready", androidDeadline_.has_value()}};
@@ -57,8 +57,7 @@ std::string CCoordinator::androidState() const {
 void CCoordinator::stopAndroid() {
     if (!androidDeadline_) return;
     androidDeadline_.reset();
-    stopInput(Source::Joystick);
-    last_sticks_ = {};
+    applyMotion(motion_.stop(Source::Joystick));
     movement_deadline_.reset();
     actionPlanner_->toggleOverlays(androidFace_, androidLevel_);
     androidFace_ = androidLevel_ = false;
@@ -106,7 +105,7 @@ void CCoordinator::androidInput(const std::string& data) {
         } else if (command.starts_with("mode:")) {
             const auto it = std::ranges::find(modes, command.substr(5));
             if (it == modes.end()) return stopAndroid();
-            activeGaitIndex_ = it - modes.begin();
+            motion_.selectMode(it - modes.begin());
         } else if (command.starts_with("action:") &&
                    std::ranges::find(actions, command.substr(7)) != actions.end()) {
             sequenceRequested(command.substr(7));

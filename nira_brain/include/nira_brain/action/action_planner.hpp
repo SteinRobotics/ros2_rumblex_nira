@@ -5,6 +5,7 @@
 #pragma once
 
 #include <list>
+#include <optional>
 #include <vector>
 
 #include "handler/communication.hpp"
@@ -54,6 +55,11 @@ class CActionPlanner {
     };
     void execute(const RequestGroup& group);
     void abortActiveSequence();
+    struct StreamTarget {
+        RequestGroup group;
+        Prio priority;
+    };
+    std::optional<StreamTarget> pending_stream_;
     bool stream_active_ = false;
     InvocationId last_invocation_id_ = 0;
     std::shared_ptr<rclcpp::Node> node_;

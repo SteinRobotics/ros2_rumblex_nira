@@ -23,36 +23,8 @@ using namespace mp_units::si::unit_symbols;
 using mp_units::angular::unit_symbols::deg;
 using mp_units::angular::unit_symbols::rad;
 
-constexpr auto kInputTimeout = 500ms;
-
 CCoordinator::CCoordinator(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<CActionPlanner> actionPlanner)
-    : node_(node), actionPlanner_(actionPlanner) {
-    const auto required = [&node](const char* name) {
-        const double value = node->has_parameter(name) ? node->get_parameter(name).as_double()
-                                                       : node->declare_parameter<double>(name);
-        if (!std::isfinite(value)) {
-            throw std::invalid_argument(std::string(name) + " must be finite");
-        }
-        return value;
-    };
-    kMaxVelocityLinear_ = required("max_velocity_linear") * m / s;
-    kMaxVelocityRotation_ = required("max_velocity_rotation") * rad / s;
-    kBodyFactorHeight_ = required("body_factor_height") * m;
-    kJoystickDeadzone_ = required("joystick_deadzone");
-    kMinBodyHeight_ = required("min_body_height") * m;
-    kMaxBodyHeight_ = required("max_body_height") * m;
-
-    if (kMaxVelocityLinear_ <= 0.0 * m / s)
-        throw std::invalid_argument("max_velocity_linear must be positive");
-    if (kMaxVelocityRotation_ <= 0.0 * rad / s)
-        throw std::invalid_argument("max_velocity_rotation must be positive");
-    if (kBodyFactorHeight_ < 0.0 * m) throw std::invalid_argument("body_factor_height must be nonnegative");
-    if (kJoystickDeadzone_ < 0.0 || kJoystickDeadzone_ >= 1.0) {
-        throw std::invalid_argument("joystick_deadzone must be in [0, 1)");
-    }
-    if (kMinBodyHeight_ > 0.0 * m) throw std::invalid_argument("min_body_height must be <= 0");
-    if (kMaxBodyHeight_ < 0.0 * m) throw std::invalid_argument("max_body_height must be >= 0");
-
+    : motion_(node), node_(node), actionPlanner_(actionPlanner) {
     const auto rules = ament_index_cpp::get_package_share_path("nira_brain") / "config/interpretation.yaml";
     try {
         std::ifstream file(rules);
@@ -122,54 +94,26 @@ void CCoordinator::sequenceRequested(const std::string& name) {
 }
 
 void CCoordinator::cycleGaitMode() {
-    last_sticks_ = {};  // Apply a held stick to the newly selected mode on the next sample.
-    activeGaitIndex_ = (activeGaitIndex_ + 1) % gaitModes_.size();
+    motion_.selectMode((motion_.modeIndex() + 1) % motion_.modeCount());
     auto request = std::make_shared<RequestTalking>();
-    request->text = magic_enum::enum_name(gaitModes_[activeGaitIndex_]);
+    request->text = magic_enum::enum_name(motion_.gait());
     RCLCPP_INFO(node_->get_logger(), "Gait mode switched to: %s", request->text.c_str());
     std::replace(request->text.begin(), request->text.end(), '_', ' ');
     submitRequest(request, Prio::High);
 }
 
-void CCoordinator::stopInput(Source source) {
-    if (source == Source::None || source_ != source) return;
-    if (actionPlanner_->stopStream()) isStanding_ = false;
-    source_ = Source::None;
-    last_sticks_ = {};
+void CCoordinator::applyMotion(const MotionController::Decision& decision) {
+    if (decision.stop && actionPlanner_->stopStream()) isStanding_ = false;
+    if (decision.target) submitRequestMove(*decision.target, CActionPlanner::Input::Stream);
 }
 
 void CCoordinator::cmdVelReceived(const geometry_msgs::msg::Twist& msg) {
-    if (source_ == Source::Joystick) return;
-    Velocity limited;
-    if (!limitVelocity(msg, kMaxVelocityLinear_, kMaxVelocityRotation_, limited) ||
-        limited.toMsg() == geometry_msgs::msg::Twist{}) {
-        stopInput(Source::Navigation);
-        return;
-    }
-    source_ = Source::Navigation;
-    input_deadline_ = std::chrono::steady_clock::now() + kInputTimeout;
-    submitRequestMove(
-        {.type = MovementRequest::MOVE_COMBINED, .priority = Prio::High, .velocity = limited.toMsg()},
-        CActionPlanner::Input::Stream);
+    applyMotion(motion_.navigation(msg));
 }
 
 void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
-    const std::array sticks{msg.left_stick_horizontal, msg.left_stick_vertical, msg.right_stick_horizontal,
-                            msg.right_stick_vertical};
-    // Button pulses and their releases also carry a complete stick sample.
-    if (!std::ranges::all_of(sticks, [](float x) { return std::isfinite(x) && std::abs(x) <= 1; })) {
-        stopInput(Source::Joystick);
-        return;
-    }
-    // Unstamped CLI inputs use receipt time. Stamped samples only get the remaining lifetime.
-    const auto& stamp = msg.header.stamp;
-    auto deadline = std::chrono::steady_clock::now() + kInputTimeout;
-    if (stamp.sec != 0 || stamp.nanosec != 0) {
-        if (stamp.sec < 0 || stamp.nanosec >= 1000000000) return stopInput(Source::Joystick);
-        const auto age = std::chrono::nanoseconds((node_->now() - rclcpp::Time(stamp)).nanoseconds());
-        if (age < -50ms || age >= kInputTimeout) return stopInput(Source::Joystick);
-        if (age > 0ns) deadline -= age;
-    }
+    const auto deadline = MotionController::validate(msg, node_->now());
+    if (!deadline) return applyMotion(motion_.stop(Source::Joystick));
     if (msg.button_long_select) {
         RCLCPP_INFO_STREAM(node_->get_logger(), "Shutdown requested by joystick");
         requestShutdown(Prio::High);
@@ -180,7 +124,7 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
 
     // Cycle gait mode on button_start
     if (msg.button_start) {
-        stopInput(Source::Joystick);
+        applyMotion(motion_.stop(Source::Joystick));
         cycleGaitMode();
         return;
     }
@@ -188,7 +132,7 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
     // Check if joystick request matches a sequence from YAML
     auto sequence = sequenceParser_->getSequenceForJoystickRequest(msg);
     if (sequence) {
-        stopInput(Source::Joystick);
+        applyMotion(motion_.stop(Source::Joystick));
         if (sequence->get().name == "standup") {
             executeSequence(sequence->get(), Prio::High);
         } else {
@@ -197,70 +141,8 @@ void CCoordinator::joystickRequestReceived(const JoystickRequest& msg) {
         return;
     }
 
-    const auto command = gaitModes_[activeGaitIndex_] == MovementRequest::CONTINUOUS_POSE
-                             ? poseFromJoystick(msg)
-                             : movementFromJoystick(msg);
-    if (command.type == MovementRequest::NO_REQUEST ||
-        (command.type == MovementRequest::CONTINUOUS_POSE && !command.body_pose.has_torso_pose &&
-         !command.body_pose.has_head_orientation)) {
-        stopInput(Source::Joystick);
-        return;
-    }
-    stopInput(Source::Navigation);
-    if (movement_deadline_ && actualMovementType_ == command.type) return;
-    source_ = Source::Joystick;
-    input_deadline_ = deadline;
-    if (sticks == last_sticks_) return;
-    last_sticks_ = sticks;
-    submitRequestMove(command, CActionPlanner::Input::Stream);
-}
-
-double CCoordinator::applyDeadzone(double value) const {
-    return std::abs(value) > kJoystickDeadzone_ ? value : 0.0;
-}
-
-CCoordinator::MovementCommand CCoordinator::poseFromJoystick(const JoystickRequest& msg) const {
-    constexpr auto max_translation = 0.05 * m;
-    constexpr auto max_rotation = 20.0 * deg;
-    CPose body;
-    COrientation head;
-    // Torso axes: +X forward, +Y left; right stick deflection is negative yaw.
-    body.position.x = applyDeadzone(msg.left_stick_vertical) * max_translation;
-    body.position.y = -applyDeadzone(msg.left_stick_horizontal) * max_translation;
-    head.yaw = -applyDeadzone(msg.right_stick_horizontal) * max_rotation;
-    head.pitch = applyDeadzone(msg.right_stick_vertical) * max_rotation;
-
-    MovementCommand command{.type = MovementRequest::CONTINUOUS_POSE};
-    // Neutral sticks leave previously supplied pose targets unchanged.
-    if (body.position.x != 0.0 * m || body.position.y != 0.0 * m) {
-        command.body_pose.has_torso_pose = true;
-        command.body_pose.torso_pose = body.toMsg();
-    }
-    if (head.yaw != 0.0 * deg || head.pitch != 0.0 * deg) {
-        command.body_pose.has_head_orientation = true;
-        command.body_pose.head_orientation = head.toMsg();
-    }
-    return command;
-}
-
-CCoordinator::MovementCommand CCoordinator::movementFromJoystick(const JoystickRequest& msg) const {
-    const double forward = applyDeadzone(msg.left_stick_vertical);
-    const double lateral = applyDeadzone(msg.left_stick_horizontal);
-    const double yaw = applyDeadzone(msg.right_stick_horizontal);
-    const double height = applyDeadzone(msg.right_stick_vertical);
-    Velocity velocity;
-    velocity.linear.x = forward * kMaxVelocityLinear_;
-    velocity.linear.y = -lateral * kMaxVelocityLinear_;
-    velocity.angular.z = -yaw * kMaxVelocityRotation_;
-    CPose body;
-    body.position.z = std::clamp(height * kBodyFactorHeight_, kMinBodyHeight_, kMaxBodyHeight_);
-    const bool active = forward != 0.0 || lateral != 0.0 || yaw != 0.0 || height != 0.0;
-    nira_interfaces::msg::BodyPose pose;
-    pose.has_torso_pose = pose.has_head_orientation = true;
-    pose.torso_pose = body.toMsg();
-    return {.type = active ? gaitModes_[activeGaitIndex_] : MovementRequest::NO_REQUEST,
-            .body_pose = pose,
-            .velocity = velocity.toMsg()};
+    applyMotion(
+        motion_.joystick(msg, *deadline, movement_deadline_ && actualMovementType_ == motion_.gait()));
 }
 
 namespace {
@@ -301,7 +183,7 @@ CCoordinator::VoiceDispatch CCoordinator::speechRecognized(std::string_view text
         const bool turning = command == "commandTurn";
         Velocity velocity;
         if (turning) {
-            velocity.angular.z = result.left * kMaxVelocityRotation_;
+            velocity.angular.z = result.left * motion_.rotationLimit();
         } else {
             velocity.linear.x = result.forward * walking_speed;
             velocity.linear.y = result.left * walking_speed;
@@ -418,7 +300,7 @@ void CCoordinator::submitRequest(std::shared_ptr<RequestBase> request, Prio prio
 }
 
 void CCoordinator::requestShutdown(Prio prio) {
-    stopInput(source_);
+    applyMotion(motion_.stop());
     std::string text = "Ich muss mich jetzt abschalten";
     auto request = std::make_shared<RequestTalking>();
     request->text = text;
@@ -447,7 +329,7 @@ void CCoordinator::requestReactionOnError(std::string text, const ErrorReaction&
     submitRequest(talkRequest, prio);
 
     if (reaction.turn_off_servo_relay || reaction.shutdown) {
-        stopInput(source_);
+        applyMotion(motion_.stop());
         if (isStanding_) {
             submitRequestMove(
                 {.type = MovementRequest::SEQUENCE_LAYDOWN, .duration = 1.5 * s, .priority = prio});
@@ -553,7 +435,7 @@ void CCoordinator::requestTellServoTemperature(Prio prio) {
 //  update
 // ---------------------------------------------------------------------------
 void CCoordinator::update() {
-    if (source_ != Source::None && std::chrono::steady_clock::now() >= input_deadline_) stopInput(source_);
+    applyMotion(motion_.expire());
     if (androidDeadline_ && std::chrono::steady_clock::now() >= *androidDeadline_) stopAndroid();
     if (movement_deadline_ && std::chrono::steady_clock::now() >= movement_deadline_->time) {
         if (actualMovementType_ == movement_deadline_->movement_type) {

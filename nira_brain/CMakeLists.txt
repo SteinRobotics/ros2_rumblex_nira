@@ -44,6 +44,7 @@ src/gait/gait_torso_roll.cpp
 src/gait/gait_waiting.cpp
 src/gait/gait_yaw_sequence.cpp
 src/requester/coordinator.cpp
+src/requester/motion_controller.cpp
 src/requester/android.cpp
 src/action/action_planner.cpp
 src/requester/recognition.cpp

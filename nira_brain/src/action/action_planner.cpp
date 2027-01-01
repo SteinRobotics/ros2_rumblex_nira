@@ -22,14 +22,11 @@ void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Pr
     RequestGroup requests(input, id);
     requests.input = kind;
     if (kind == Input::Stream) {
-        // Keep only the newest target, without dropping setup or named actions.
-        const auto target = [](const RequestGroup& group) { return group.input == Input::Stream; };
-        requests_high_prio_.remove_if(target);
-        requests_normal_prio_.remove_if(target);
+        if (active_prio_ == Prio::Highest || !requests_highest_prio_.empty()) return;
+        // A setpoint may change while a sequence runs. Never append it to the action queues.
+        pending_stream_ = StreamTarget{std::move(requests), prio};
+        return;
     }
-    // RCLCPP_INFO_STREAM(node_->get_logger(),
-    //                    "CActionPlanner:: new requests with prio " << std::to_underlying(prio));
-
     // Priority handling:
     // - Highest: Interrupts everything, clears all queues, cancels running requests, and executes immediately.
     // - High: If a Highest-priority request is active, ignore. If High is active, queue. If Normal is active, cancel all normal requests and execute High.
@@ -39,6 +36,7 @@ void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Pr
     switch (prio) {
         case Prio::Highest:
             // Clear all other queues and background, cancel running request, and push to highest-priority queue
+            pending_stream_.reset();
             requests_high_prio_.clear();
             requests_normal_prio_.clear();
             request_background_.clear();
@@ -50,7 +48,7 @@ void CActionPlanner::request(std::vector<std::shared_ptr<RequestBase>> input, Pr
             // If a Highest-priority request is active, ignore this one
             if (active_prio_ == Prio::Highest) break;
             // If a High-priority request is active, queue this one
-            if (active_prio_ == Prio::High || (kind == Input::Stream && stream_active_)) {
+            if (active_prio_ == Prio::High) {
                 requests_high_prio_.push_back(requests);
                 break;
             }
@@ -104,6 +102,11 @@ void CActionPlanner::update() {
         active_requests_ = requests_high_prio_.front();
         requests_high_prio_.pop_front();
         active_prio_ = Prio::High;
+    } else if (pending_stream_ &&
+               (pending_stream_->priority == Prio::High || requests_normal_prio_.empty())) {
+        active_requests_ = std::move(pending_stream_->group);
+        active_prio_ = pending_stream_->priority;
+        pending_stream_.reset();
     } else if (!requests_normal_prio_.empty()) {
         active_requests_ = requests_normal_prio_.front();
         requests_normal_prio_.pop_front();
@@ -163,6 +166,7 @@ void CActionPlanner::abortActiveSequence() {
 }
 
 bool CActionPlanner::stopStream() {
+    pending_stream_.reset();
     bool removed_setup = false;
     const auto streamed = [&](const RequestGroup& group) {
         if (group.input == Input::StandUpForStream) removed_setup = true;
@@ -179,6 +183,8 @@ bool CActionPlanner::stopStream() {
 }
 
 void CActionPlanner::stopTeleopMotion() {
+    pending_stream_.reset();
+    stream_active_ = false;
     // Android is the exclusive motion source. Preserve system and error requests.
     const auto motion = [](const RequestGroup& group) {
         if (group.id != 0) return true;

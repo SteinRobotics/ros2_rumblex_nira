@@ -20,9 +20,9 @@
 #include <optional>
 
 #include "action/action_planner.hpp"
-#include "irequester.hpp"
 #include "parser/sequence_parser.hpp"
 #include "requester/error_management.hpp"
+#include "requester/motion_controller.hpp"
 #include "requester/text_interpreter.hpp"
 
 namespace brain {
@@ -52,10 +52,9 @@ class CCoordinator {
    private:
     friend class CoordinatorTestAccess;
 
-    enum class Source { None, Navigation, Joystick };
-    Source source_ = Source::None;
-    std::chrono::steady_clock::time_point input_deadline_{};
-    void stopInput(Source source);
+    using Source = MotionController::Source;
+    MotionController motion_;
+    void applyMotion(const MotionController::Decision& decision);
     void stopAndroid();
     std::optional<std::chrono::steady_clock::time_point> androidDeadline_;
     std::chrono::steady_clock::time_point lastAndroidPoll_{};
@@ -64,25 +63,12 @@ class CCoordinator {
     void executeSequence(const Sequence& sequence, Prio prio = Prio::High);
     void submitRequest(std::shared_ptr<RequestBase> request, Prio prio);
 
-    struct MovementCommand {
-        MovementRequest::Type type = MovementRequest::NO_REQUEST;
-        units::Duration duration = 0.0 * s;
-        std::string comment{};
-        Prio priority = Prio::Normal;
-        nira_interfaces::msg::BodyPose body_pose{};
-        std::optional<geometry_msgs::msg::Twist> velocity{};
-        std::optional<uint8_t> direction{};
-    };
-
     struct ErrorReaction {
         bool turn_off_servo_relay = false;
         bool shutdown = false;
         Prio priority = Prio::Normal;
     };
 
-    double applyDeadzone(double value) const;
-    MovementCommand poseFromJoystick(const nira_interfaces::msg::JoystickRequest& msg) const;
-    MovementCommand movementFromJoystick(const nira_interfaces::msg::JoystickRequest& msg) const;
     void submitRequestMove(const MovementCommand& command,
                            CActionPlanner::Input input = CActionPlanner::Input::Action);
     void requestShutdown(Prio prio);
@@ -119,21 +105,6 @@ class CCoordinator {
     bool isStanding_ = false;
     bool isServoRelayOn_ = true;
 
-    // Gait cycling: button_start iterates through these modes
-    static constexpr std::array gaitModes_ = {
-        brain::MovementRequest::MOVE_COMBINED, brain::MovementRequest::CONTINUOUS_POSE,
-        brain::MovementRequest::MOVE_TRIPOD,   brain::MovementRequest::MOVE_RIPPLE,
-        brain::MovementRequest::MOVE_WAVE,     brain::MovementRequest::MOVE_CRAWL,
-    };
-    std::array<float, 4> last_sticks_{};
-    size_t activeGaitIndex_ = 0;
-
-    units::LinearVelocity kMaxVelocityLinear_ = 0.0 * m / s;
-    units::AngularVelocity kMaxVelocityRotation_ = 0.0 * rad / s;
-    units::Length kBodyFactorHeight_ = 0.0 * m;
-    units::Length kMinBodyHeight_ = 0.0 * m;
-    units::Length kMaxBodyHeight_ = 0.0 * m;
-    double kJoystickDeadzone_ = 0.0;
     bool kActivateMovementWaiting_ = false;
 };
 
