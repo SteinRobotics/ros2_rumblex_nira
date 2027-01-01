@@ -94,6 +94,8 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_feetech_protocol test/test_feetech_protocol.cpp)
   target_link_libraries(test_feetech_protocol nira_movement_core)
+  target_compile_definitions(test_feetech_protocol PRIVATE
+    NIRA_FEETECH_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/feetech.json")
 
   ament_add_gtest(test_feetech_serial_transport test/test_feetech_serial_transport.cpp)
   if(TARGET test_feetech_serial_transport)

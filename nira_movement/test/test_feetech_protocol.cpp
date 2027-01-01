@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 
 #include <algorithm>
 #include <map>
@@ -230,6 +231,38 @@ class PacketServo : public FeetechHlsServo {
         return true;
     }
 };
+
+TEST(HlsPackets, MatchesSharedDashboardPackets) {
+    class FixtureServo : public PacketServo {
+       public:
+        std::vector<u8> response;
+        bool wFlushSCS() override {
+            reply = response;
+            return true;
+        }
+    };
+    const auto cases = YAML::LoadFile(NIRA_FEETECH_FIXTURES);
+    ASSERT_GT(cases.size(), 0u);
+    for (const auto& fixture : cases) {
+        SCOPED_TRACE(fixture["case"].as<std::string>());
+        FixtureServo servo;
+        const auto id = fixture["id"].as<int>();
+        const auto op = fixture["op"].as<std::string>();
+        for (const auto& byte : fixture["rx"]) servo.response.push_back(byte.as<int>());
+        int result = -1;
+        if (op == "ping")
+            result = servo.Ping(id);
+        else if (op == "read")
+            result = servo.readWord(id, 56);
+        else if (op == "write")
+            result = servo.writeWord(id, 42, fixture["value"].as<int>());
+        else
+            FAIL() << "Unknown operation " << op;
+        EXPECT_EQ(result, fixture["result"].as<int>());
+        EXPECT_EQ(std::vector<int>(servo.packet.begin(), servo.packet.end()),
+                  fixture["tx"].as<std::vector<int>>());
+    }
+}
 
 TEST(HlsPackets, ImmediateAndDeferredMotionSharePayload) {
     PacketServo servo;

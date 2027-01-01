@@ -111,7 +111,8 @@ class FeetechServo:
                     continue
                 if (frame[2] == sid and frame[3] == size + 2
                         and frame[-1] == self.checksum(frame[2:-1])):
-                    return frame[5:-1]
+                    # A valid checksum can still carry an error instead of usable data.
+                    return frame[5:-1] if frame[4] == 0 else None
         return None
 
     def ping(self, sid):
