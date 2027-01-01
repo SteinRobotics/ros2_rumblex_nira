@@ -34,11 +34,17 @@ contains() { grep -Fq -- "$1" output || { cat output; echo "Missing $1"; exit 1;
 
 check_build 0 build.sh
 contains '-DBUILD_TESTING=ON'
-contains '--executor parallel --parallel-workers 2'
-contains '-j1 -l1 1 1'
-contains '15m bash'
+contains '--executor sequential'
+contains '-j2 -l2 2 1'
+contains '5m bash'
+contains 'MemoryHigh=6G'
+contains 'MemoryMax=8G'
+contains 'MemorySwapMax=1G'
 contains 'Build succeeded'
 contains 'Build logs:'
+check_build 0 build.sh --parallel
+contains '--executor parallel --parallel-workers 2'
+contains '-j1 -l1 1 1'
 check_build 0 build.sh --sequential --timeout 30m nira_movement
 contains '--executor sequential'
 contains '-j2 -l2 2 1'

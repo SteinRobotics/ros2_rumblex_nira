@@ -33,15 +33,15 @@ for physical bringup and its dependencies. VS Code uses the same entry point.
 
 ```bash
 ./build.sh                         # all packages in the selected profile
-./build.sh --timeout 20m           # override the 15-minute build limit
+./build.sh --timeout 20m           # override the five-minute build limit
 ./build.sh --sequential            # one package with two compiler workers on PC
 ./build.sh --serial nira_movement  # focused recovery with one worker
 ```
 
-On amd64 the scripts default to `--parallel`. Colcon builds up to two independent
-packages at once with one compiler worker each. Both share the same memory limits.
-Use `--sequential` for builds dominated by one large C++ package. On aarch64 the
-scripts always use `--serial`. Run only one build at a time.
+On amd64 the default is `--sequential` with two compiler workers and a
+five-minute timeout. The explicit `--parallel` option builds up to two packages
+with one compiler each under the same memory limits. On aarch64 the scripts
+always use `--serial`. Run only one build at a time.
 
 The timeout covers the entire colcon invocation. Pass a positive integer in seconds
 or use `s`, `m`, or `h`. Run `./build.sh --help` for options. The summary shows

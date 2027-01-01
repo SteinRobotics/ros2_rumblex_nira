@@ -20,17 +20,17 @@ case "$profile" in
     *) echo "Unknown build profile: $profile (expected robot or desktop)" >&2; exit 2 ;;
 esac
 packages=()
-mode=parallel
-duration=15m
+mode=sequential
+duration=5m
 while (( $# )); do
     case "$1" in
         -h|--help)
             cat <<'HELP'
 Usage: build.sh [--parallel|--sequential|--serial] [--timeout DURATION] [PACKAGE ...]
-  --parallel    Build up to two packages with one compiler each (desktop default)
-  --sequential  Build one package with up to two compilers
+  --parallel    Build up to two packages with one compiler each
+  --sequential  Build one package with up to two compilers (desktop default)
   --serial      Use one package and one compiler (always used on aarch64)
-  --timeout     Whole build limit, e.g. 900s or 15m (default 15m)
+  --timeout     Whole build limit, e.g. 900s or 15m (default 5m)
 Packages include their dependencies. Omit them to build the full profile.
 HELP
             exit 0 ;;
