@@ -1,9 +1,28 @@
 # Sequence Studio validation
 
+See the [current editor guide](../../SEQUENCE_GENERATOR.md) for startup and usage.
+
+## RViz playback check
+
+A desktop run used ROS domain 97 and the offline movement node. Studio started
+RViz, played a stand-up followed by two passes through a two-pose snippet and
+a hold, and reported all seven groups in order. The highlighted source moved
+between the parent file and snippet on both passes. All four launch processes
+exited cleanly. The check used the bounded systemd scope described below.
+No physical hardware was tested.
+
+```text
+NIRA_TEST_GUI=1 python3 nira_brain/test/test_sequence_studio.py    6 passed
+NIRA_TEST_GUI=1 python3 nira_brain/test/test_sequence_generator.py   19 passed
+python3 nira_brain/test/test_choreography.py                        16 passed
+```
+
+## Previous offline editor validation
+
 The offline editor is launched with:
 
 ```bash
-python3 nira_brain/tools/sequence_generator.py
+python3 nira_brain/tools/sequence_generator.py --offline
 ```
 
 ![Sequence Studio showing a figure-eight route](images/sequence-studio.png)

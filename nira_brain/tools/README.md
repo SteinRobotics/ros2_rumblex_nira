@@ -1,16 +1,17 @@
 # Sequence Studio: GUI and Python authoring
 
-`sequence_generator.py` is the main offline authoring tool. Open its desktop GUI
-without starting ROS, or use the same API and CLI to generate reproducible YAML.
-Requires Python 3, PyYAML (`python3-yaml`) and, for the GUI, Tk (`python3-tk`).
-Both runtime dependencies are declared in `nira_brain/package.xml`.
+Run `python3 nira_brain/tools/sequence_generator.py` for the
+[RViz sequence editor](../../SEQUENCE_GENERATOR.md). It supports nested loops,
+snippets, shared variables and playback highlighting.
+
+## Offline route designer
+
+The following controls describe the separate `--offline` route designer.
+It uses Python 3, PyYAML (`python3-yaml`) and Tk (`python3-tk`).
 
 ```bash
-# Open the editor, initially showing an editable square route:
-python3 nira_brain/tools/sequence_generator.py
-# Open a dance or an existing self-contained sequence:
-python3 nira_brain/tools/sequence_generator.py --gui --preset dance_rock
-python3 nira_brain/tools/sequence_generator.py --gui --input nira_brain/config/sequences/run_in_a_square.yaml
+python3 nira_brain/tools/sequence_generator.py --offline
+python3 nira_brain/tools/sequence_generator.py --offline --preset dance_rock
 ```
 
 The toolbar’s **Text size** selector changes interface and YAML fonts together
@@ -95,9 +96,9 @@ cannot be predicted here. These tools check structure and units, not IK,
 collisions, balance or hardware suitability. Rehearse exported movements in the
 robot's simulation before hardware use.
 
-## Supported YAML and compatibility
+## Offline designer and CLI YAML compatibility
 
-Open self-contained named sequences containing `movement`, `velocity`, `say`,
+The offline designer and CLI open self-contained named sequences containing `movement`, `velocity`, `say`,
 `music`, and loops. Optional voice/joystick triggers are preserved. Native YAML
 anchors are resolved on import and exported as values; comments and anchor
 names are not retained. Includes, imports, `${...}` variable expressions,

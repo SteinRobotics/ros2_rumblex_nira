@@ -55,40 +55,7 @@ def block_duration(action):
     return validate_action(action)
 
 
-class SequenceEditor:
-    def __init__(self, root, sequence, path=None):
-        self.root = root
-        self.sequence = copy.deepcopy(sequence)
-        self.path = Path(path) if path else None
-        self.saved = self.snapshot()
-        self.undo_stack = []
-        self.redo_stack = []
-        self.selected = None
-        self.loading = False
-        self.points = []
-        self.point_times = []
-        self.playing = False
-        self.timer = None
-        self.last_tick = 0
-        self.pending_refresh = None
-        self.root.title('Nira · Sequence Studio')
-        self.root.geometry('1600x1000')
-        self.root.minsize(1080, 720)
-        self.root.configure(bg=BG)
-        self.text_size = tk.StringVar(value='20')
-        self._style()
-        self._layout()
-        self.refresh()
-        self.root.protocol('WM_DELETE_WINDOW', self.close)
-        for key, command in (('<Control-s>', self.export), ('<Control-o>', self.open_file),
-                             ('<Control-n>', self.new), ('<Control-z>', self.undo),
-                             ('<Control-y>', self.redo)):
-            self.root.bind(key, lambda event, callback=command: self._shortcut(callback))
-
-    def _shortcut(self, callback):
-        callback()
-        return 'break'
-
+class StudioWidgets:
     def _style(self):
         # Geometry and canvas are in pixels. Match fonts to those units even on
         # XWayland desktops where fontconfig DPI and Tk's screen DPI disagree.
@@ -140,56 +107,6 @@ class SequenceEditor:
         ttk.Style(self.root).configure('Treeview', rowheight=self.ui_font.metrics('linespace') + 14)
         if hasattr(self, 'canvas'):
             self.root.after_idle(self.draw_route)
-
-    def _layout(self):
-        shell = ttk.Frame(self.root, padding=18)
-        shell.pack(fill='both', expand=True)
-        header = ttk.Frame(shell)
-        header.pack(fill='x', pady=(0, 14))
-        ttk.Label(header, text='Nira / Sequence Studio', style='Title.TLabel').pack(side='left')
-        ttk.Label(header, text='OFFLINE AUTHORING', foreground=GOLD).pack(side='right')
-        toolbar = ttk.Frame(shell)
-        toolbar.pack(fill='x', pady=(0, 12))
-        for label, command in (('New', self.new), ('Open YAML', self.open_file),
-                               ('Undo', self.undo), ('Redo', self.redo)):
-            ttk.Button(toolbar, text=label, command=command).pack(side='left', padx=(0, 6))
-        ttk.Label(toolbar, text='Text size').pack(side='left', padx=(12, 6))
-        size_choice = ttk.Combobox(toolbar, textvariable=self.text_size,
-                                  values=('16', '18', '20', '22', '24', '28'), state='readonly', width=3)
-        size_choice.pack(side='left')
-        size_choice.bind('<<ComboboxSelected>>', self.resize_text)
-        ttk.Button(toolbar, text='Export YAML…', style='Accent.TButton',
-                   command=self.export).pack(side='right')
-        metadata = ttk.Frame(shell)
-        metadata.pack(fill='x', pady=(0, 14))
-        self.name = tk.StringVar(value=self.sequence.name)
-        self.voice = tk.StringVar(value=(self.sequence.trigger or {}).get('voice', ''))
-        self.joystick = tk.StringVar(value=(self.sequence.trigger or {}).get('joystick', ''))
-        for index, (label, variable) in enumerate((('Sequence', self.name), ('Voice trigger', self.voice),
-                                                   ('Joystick trigger', self.joystick))):
-            ttk.Label(metadata, text=label, style='Muted.TLabel').grid(row=0, column=index * 2, padx=(0, 8))
-            ttk.Entry(metadata, textvariable=variable).grid(row=0, column=index * 2 + 1, sticky='ew', padx=(0, 16))
-            metadata.columnconfigure(index * 2 + 1, weight=1)
-            variable.trace_add('write', self.metadata_changed)
-        self.status = tk.StringVar()
-        ttk.Label(shell, textvariable=self.status, style='Muted.TLabel').pack(side='bottom', anchor='w', pady=(12, 0))
-        panes = ttk.Panedwindow(shell, orient='horizontal')
-        panes.pack(fill='both', expand=True)
-        sidebar = ttk.Frame(panes, width=335)
-        middle = ttk.Frame(panes, width=465, padding=(12, 0))
-        right = ttk.Frame(panes, width=550)
-        panes.add(sidebar, weight=0)
-        panes.add(middle, weight=2)
-        panes.add(right, weight=3)
-        # Long labels should not consume the preview's share on smaller screens.
-        def balance_panes(event):
-            side = min(335, event.width // 3)
-            panes.sashpos(0, side)
-            panes.sashpos(1, side + int((event.width - side) * 0.48))
-        panes.bind('<Configure>', balance_panes)
-        self._composer(sidebar)
-        self._timeline(middle)
-        self._preview(right)
 
     def _composer(self, parent):
         tabs = ttk.Notebook(parent)
@@ -261,7 +178,7 @@ class SequenceEditor:
                 step = (-1 if event.num == 4 else 1) if event.num in (4, 5) else (-1 if event.delta > 0 else 1)
                 canvas.yview_scroll(step * 3, 'units')
         for event in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-            self.root.bind(event, wheel, add='+')
+            parent.winfo_toplevel().bind(event, wheel, add='+')
         return body
 
     def entry(self, parent, fields, label, key, default, options=None):
@@ -351,6 +268,105 @@ class SequenceEditor:
                         'Hold distance': 'HOLD_DISTANCE'}[kind], duration,
                        distance_m=number('distance') if kind == 'Hold distance' else None)
 
+    def text_widget(self, parent, **kwargs):
+        frame = ttk.Frame(parent)
+        frame.pack(fill='both', expand=True)
+        text = tk.Text(frame, bg=BG, fg=TEXT, insertbackground=ACCENT, selectbackground='#31546a',
+                       relief='flat', padx=12, pady=10, font=self.code_font,
+                       wrap='none', undo=True, **kwargs)
+        vertical = ttk.Scrollbar(frame, orient='vertical', command=text.yview)
+        horizontal = ttk.Scrollbar(frame, orient='horizontal', command=text.xview)
+        text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        vertical.pack(side='right', fill='y')
+        horizontal.pack(side='bottom', fill='x')
+        text.pack(fill='both', expand=True)
+        return text
+
+
+class SequenceEditor(StudioWidgets):
+    def __init__(self, root, sequence, path=None):
+        self.root = root
+        self.sequence = copy.deepcopy(sequence)
+        self.path = Path(path) if path else None
+        self.saved = self.snapshot()
+        self.undo_stack = []
+        self.redo_stack = []
+        self.selected = None
+        self.loading = False
+        self.points = []
+        self.point_times = []
+        self.playing = False
+        self.timer = None
+        self.last_tick = 0
+        self.pending_refresh = None
+        self.root.title('Nira · Sequence Studio')
+        self.root.geometry('1600x1000')
+        self.root.minsize(1080, 720)
+        self.root.configure(bg=BG)
+        self.text_size = tk.StringVar(value='20')
+        self._style()
+        self._layout()
+        self.refresh()
+        self.root.protocol('WM_DELETE_WINDOW', self.close)
+        for key, command in (('<Control-s>', self.export), ('<Control-o>', self.open_file),
+                             ('<Control-n>', self.new), ('<Control-z>', self.undo),
+                             ('<Control-y>', self.redo)):
+            self.root.bind(key, lambda event, callback=command: self._shortcut(callback))
+
+    def _shortcut(self, callback):
+        callback()
+        return 'break'
+
+    def _layout(self):
+        shell = ttk.Frame(self.root, padding=18)
+        shell.pack(fill='both', expand=True)
+        header = ttk.Frame(shell)
+        header.pack(fill='x', pady=(0, 14))
+        ttk.Label(header, text='Nira / Sequence Studio', style='Title.TLabel').pack(side='left')
+        ttk.Label(header, text='OFFLINE AUTHORING', foreground=GOLD).pack(side='right')
+        toolbar = ttk.Frame(shell)
+        toolbar.pack(fill='x', pady=(0, 12))
+        for label, command in (('New', self.new), ('Open YAML', self.open_file),
+                               ('Undo', self.undo), ('Redo', self.redo)):
+            ttk.Button(toolbar, text=label, command=command).pack(side='left', padx=(0, 6))
+        ttk.Label(toolbar, text='Text size').pack(side='left', padx=(12, 6))
+        size_choice = ttk.Combobox(toolbar, textvariable=self.text_size,
+                                  values=('16', '18', '20', '22', '24', '28'), state='readonly', width=3)
+        size_choice.pack(side='left')
+        size_choice.bind('<<ComboboxSelected>>', self.resize_text)
+        ttk.Button(toolbar, text='Export YAML…', style='Accent.TButton',
+                   command=self.export).pack(side='right')
+        metadata = ttk.Frame(shell)
+        metadata.pack(fill='x', pady=(0, 14))
+        self.name = tk.StringVar(value=self.sequence.name)
+        self.voice = tk.StringVar(value=(self.sequence.trigger or {}).get('voice', ''))
+        self.joystick = tk.StringVar(value=(self.sequence.trigger or {}).get('joystick', ''))
+        for index, (label, variable) in enumerate((('Sequence', self.name), ('Voice trigger', self.voice),
+                                                   ('Joystick trigger', self.joystick))):
+            ttk.Label(metadata, text=label, style='Muted.TLabel').grid(row=0, column=index * 2, padx=(0, 8))
+            ttk.Entry(metadata, textvariable=variable).grid(row=0, column=index * 2 + 1, sticky='ew', padx=(0, 16))
+            metadata.columnconfigure(index * 2 + 1, weight=1)
+            variable.trace_add('write', self.metadata_changed)
+        self.status = tk.StringVar()
+        ttk.Label(shell, textvariable=self.status, style='Muted.TLabel').pack(side='bottom', anchor='w', pady=(12, 0))
+        panes = ttk.Panedwindow(shell, orient='horizontal')
+        panes.pack(fill='both', expand=True)
+        sidebar = ttk.Frame(panes, width=335)
+        middle = ttk.Frame(panes, width=465, padding=(12, 0))
+        right = ttk.Frame(panes, width=550)
+        panes.add(sidebar, weight=0)
+        panes.add(middle, weight=2)
+        panes.add(right, weight=3)
+        # Long labels should not consume the preview's share on smaller screens.
+        def balance_panes(event):
+            side = min(335, event.width // 3)
+            panes.sashpos(0, side)
+            panes.sashpos(1, side + int((event.width - side) * 0.48))
+        panes.bind('<Configure>', balance_panes)
+        self._composer(sidebar)
+        self._timeline(middle)
+        self._preview(right)
+
     def _timeline(self, parent):
         title = ttk.Frame(parent)
         title.pack(fill='x', pady=(0, 10))
@@ -386,20 +402,6 @@ class SequenceEditor:
         ttk.Button(bottom, text='Apply block edits', command=self.apply_block).pack(side='bottom', anchor='e', pady=(8, 0))
         self.block_text = self.text_widget(bottom, height=9)
         self.block_text.edit_modified(False)
-
-    def text_widget(self, parent, **kwargs):
-        frame = ttk.Frame(parent)
-        frame.pack(fill='both', expand=True)
-        text = tk.Text(frame, bg=BG, fg=TEXT, insertbackground=ACCENT, selectbackground='#31546a',
-                       relief='flat', padx=12, pady=10, font=self.code_font,
-                       wrap='none', undo=True, **kwargs)
-        vertical = ttk.Scrollbar(frame, orient='vertical', command=text.yview)
-        horizontal = ttk.Scrollbar(frame, orient='horizontal', command=text.xview)
-        text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        vertical.pack(side='right', fill='y')
-        horizontal.pack(side='bottom', fill='x')
-        text.pack(fill='both', expand=True)
-        return text
 
     def _preview(self, parent):
         tabs = ttk.Notebook(parent)

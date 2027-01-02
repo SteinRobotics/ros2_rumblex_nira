@@ -83,6 +83,10 @@ target_link_libraries(nira_brain_lib PUBLIC
   PRIVATE ICU::uc nlohmann_json::nlohmann_json
 )
 
+add_executable(sequence_preview src/sequence_preview.cpp)
+target_link_libraries(sequence_preview PRIVATE nira_brain_lib)
+install(TARGETS sequence_preview DESTINATION lib/${PROJECT_NAME})
+
 add_executable(node_brain
   src/node_brain.cpp
 )
@@ -128,6 +132,8 @@ if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME test_choreography
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_choreography.py)
+  add_test(NAME test_sequence_studio
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_sequence_studio.py)
   add_test(NAME test_sequence_generator
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_sequence_generator.py)
   find_package(ament_cmake_gtest REQUIRED)

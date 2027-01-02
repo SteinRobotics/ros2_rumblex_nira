@@ -21,6 +21,9 @@ Follow [setup](SETUP.md), [build and test](BUILD.md), and
 apply to builds, tests, simulation and CAD jobs. From the repository root, run
 `./build.sh` to build the full workspace on x86_64 or the headless hardware stack on aarch64.
 
+Use [Sequence Studio](SEQUENCE_GENERATOR.md) to edit YAML sequences and
+preview Nira’s movements in RViz.
+
 ## Packages and hardware
 
 Core packages are `nira_brain`, `nira_movement`, `nira_interfaces`,

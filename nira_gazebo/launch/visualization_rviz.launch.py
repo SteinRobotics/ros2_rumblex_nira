@@ -8,7 +8,7 @@ from launch.actions import (
     IncludeLaunchDescription,
     TimerAction,
 )
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -29,6 +29,7 @@ _SNAP_GUI_OVERRIDES = {
 
 
 def _launch_nodes():
+    studio = LaunchConfiguration("sequence_studio")
     pkg_description = get_package_share_directory("nira_description")
     xacro_file = os.path.join(pkg_description, "urdf", "nira.urdf.xacro")
     if not os.path.isfile(xacro_file):
@@ -48,7 +49,7 @@ def _launch_nodes():
     )
     pkg_movement = get_package_share_directory("nira_movement")
     movement_config_dir = os.path.join(pkg_movement, "config", "nira")
-    movement_node = Node(
+    movement_options = dict(
         package="nira_movement",
         name="node_movement",
         executable="node_movement",
@@ -63,11 +64,19 @@ def _launch_nodes():
             os.path.join(movement_config_dir, "servo_description.yaml"),
             {"servo.offline": True},
         ],
-        remappings=[("joint_states", "target_joint_states")],
+    )
+    joints = [("joint_states", "target_joint_states")]
+    movement_node = Node(**movement_options, remappings=joints, condition=UnlessCondition(studio))
+    preview_node = Node(
+        **movement_options,
+        remappings=joints + [(topic, "/sequence_studio/" + topic)
+                             for topic in ("cmd_movement", "body_pose_actual")],
+        condition=IfCondition(studio),
     )
     pkg_brain = get_package_share_directory("nira_brain")
     brain_config = os.path.join(pkg_brain, "config", "parameter.yaml")
     brain_node = Node(
+        condition=UnlessCondition(studio),
         package="nira_brain",
         name="node_brain",
         executable="node_brain",
@@ -94,6 +103,7 @@ def _launch_nodes():
             )
         ),
         launch_arguments={}.items(),
+        condition=UnlessCondition(studio),
     )
     enable_lidar = LaunchConfiguration("enable_lidar")
     lidar_launch = IncludeLaunchDescription(
@@ -120,12 +130,13 @@ def _launch_nodes():
         },
     )
     teleop = Node(
+        condition=UnlessCondition(studio),
         package="teleop_twist_keyboard",
         executable="teleop_twist_keyboard",
         prefix="xterm -e",
         output="screen",
     )
-    delayed_nodes = TimerAction(period=1.0, actions=[movement_node, brain_node, teleop])
+    delayed_nodes = TimerAction(period=1.0, actions=[movement_node, preview_node, brain_node, teleop])
     return [
         robot_state_publisher,
         joint_state_publisher,
@@ -144,6 +155,8 @@ def generate_launch_description():
                 default_value="false",
                 description="Start Nira’s lidar driver for RViz.",
             ),
+            DeclareLaunchArgument("sequence_studio", default_value="false",
+                                  description="Offline movement only for Sequence Studio playback."),
             *_launch_nodes(),
         ]
     )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline sequence authoring and GUI. Run without arguments to open the editor."""
+"""Sequence Studio and offline YAML generation. Run without arguments to open the editor."""
 import argparse
 from contextlib import contextmanager
 import copy
@@ -123,6 +123,28 @@ def repeat(times, actions):
     return {'loop': {'times': times, 'actions': copy.deepcopy(list(actions))}}
 
 
+def write_yaml(path, content, *, force=False):
+    path = Path(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                         prefix=f'.{path.name}.', suffix='.tmp', delete=False) as output:
+            temporary = Path(output.name)
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        if force:
+            if path.is_file():
+                temporary.chmod(path.stat().st_mode & 0o777)
+            os.replace(temporary, path)
+        else:
+            # Linking is exclusive: an existing destination wins even in a race.
+            os.link(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 class Sequence:
     """Compose movement phrases; validate again before exporting mutable actions."""
     def __init__(self, name, *, trigger=None):
@@ -203,25 +225,7 @@ class Sequence:
     def write(self, path, *, force=False, recipe=True):
         """Validate first, then atomically publish without truncating existing files."""
         content = self.to_yaml(recipe=recipe)
-        path = Path(path)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                             prefix=f'.{path.name}.', suffix='.tmp', delete=False) as output:
-                temporary = Path(output.name)
-                output.write(content)
-                output.flush()
-                os.fsync(output.fileno())
-            if force:
-                if path.is_file():
-                    temporary.chmod(path.stat().st_mode & 0o777)
-                os.replace(temporary, path)
-            else:
-                # Linking is exclusive: an existing destination wins even in a race.
-                os.link(temporary, path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        write_yaml(path, content, force=force)
 
     @classmethod
     def from_yaml(cls, content):
@@ -699,6 +703,7 @@ def preset(name, *, size=0.5, speed=0.03, yaw_rate=0.2, gait='MOVE_COMBINED',
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gui', action='store_true', help='Open editor, optionally with --preset or --input')
+    parser.add_argument('--offline', action='store_true', help='Use the route designer with nominal playback')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--preset', choices=PRESETS)
     source.add_argument('--input', type=Path, help='Open/validate self-contained sequence YAML')
@@ -713,24 +718,28 @@ def main(argv=None):
     parser.add_argument('--bpm', type=float, default=112)
     parser.add_argument('--amplitude', type=float, default=0.6)
     args = parser.parse_args(argv)
-    gui = args.gui or (args.preset is None and args.input is None and args.output is None)
+    gui = args.gui or args.offline or (args.preset is None and args.input is None and args.output is None)
     if args.output and not (args.preset or args.input):
         parser.error('--output requires --preset or --input')
-    if args.gui and args.output:
+    if gui and args.output:
         parser.error('--output is for CLI generation; use Export YAML in the GUI')
     try:
+        if gui and not args.offline:
+            from sequence_studio import launch
+            if args.input:
+                launch(args.input, name=args.name)
+                return
         sequence = (Sequence.from_yaml(args.input.read_text(encoding='utf-8')) if args.input else
                     preset(args.preset or 'square', size=args.size, speed=args.speed, yaw_rate=args.yaw_rate,
                            gait=args.gait, clockwise=args.clockwise, bpm=args.bpm, amplitude=args.amplitude))
         if args.name is not None:
             sequence.name = args.name
         sequence.summary()
-        if gui:
-            try:
-                from sequence_generator_gui import launch
-                launch(sequence, args.input)
-            except ImportError as error:
-                raise ValueError('GUI requires Tkinter (install python3-tk); CLI requires only PyYAML') from error
+        if args.offline:
+            from sequence_generator_gui import launch
+            launch(sequence, args.input)
+        elif gui:
+            launch(None, sequence.to_yaml(recipe=False))
         else:
             if args.output:
                 sequence.write(args.output, force=args.force, recipe=False)
@@ -740,7 +749,9 @@ def main(argv=None):
             print(f'{count} expanded actions; {seconds:.2f} s nominal (excluding handoffs)', file=sys.stderr)
             for note in sequence_notes(sequence):
                 print(note, file=sys.stderr)
-    except (ValueError, OSError) as error:
+    except ImportError as error:
+        parser.error(f'GUI requires Tkinter (python3-tk): {error}')
+    except (ValueError, OSError, yaml.YAMLError, RecursionError) as error:
         parser.error(str(error))
 
 

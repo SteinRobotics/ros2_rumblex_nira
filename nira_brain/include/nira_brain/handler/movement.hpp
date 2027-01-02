@@ -22,6 +22,9 @@ class CMovement : public IHandler {
     void cancel() override;
     // These describe planned gait state, not measured hardware motion. Before
     // initial pose feedback, motion state is not yet meaningful.
+    bool initializedForPreview() const {
+        return initialized_;
+    }
     bool motionStopped() const {
         return gait_controller_->motionStopped();
     }

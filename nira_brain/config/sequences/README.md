@@ -1,10 +1,9 @@
 # Sequences and snippets
 
-For choreography and walking routes, use the offline
-[Sequence Studio GUI and Python builder](../../tools/README.md):
-`python3 nira_brain/tools/sequence_generator.py` from the repository root.
-It provides editable blocks, dance/route presets, YAML export, and a nominal route
-preview. Existing hand-written YAML remains supported.
+Use [Sequence Studio](../../../SEQUENCE_GENERATOR.md) to edit named sequences,
+their snippets and variables, then follow each action in RViz and the YAML pane.
+For scripted choreography or nominal route previews, see the
+[Python builder and offline designer](../../tools/README.md).
 
 The brain loads every `.yaml` and `.yml` file directly in `config/sequences`,
 ordered by filename. Each file defines a named sequence, optional voice/joystick
