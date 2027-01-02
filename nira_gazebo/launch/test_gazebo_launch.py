@@ -1,41 +1,15 @@
 """Run the test stack with the Gazebo mesh "nira", physical map walls and furniture."""
 
-import os
-from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     GroupAction,
     IncludeLaunchDescription,
-    OpaqueFunction,
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, SetParameter
 from launch_ros.substitutions import FindPackageShare
-import yaml
-
-
-def _joint_bridge(context):
-    config = os.path.join(
-        get_package_share_directory("nira_gazebo"),
-        "config",
-        "nira",
-        "joint_controllers.yaml",
-    )
-    with open(config) as stream:
-        joint_names = yaml.safe_load(stream)["forward_position_controller"][
-            "ros__parameters"
-        ]["joints"]
-    return [
-        Node(
-            package="nira_gazebo",
-            executable="joint_state_bridge.py",
-            name="joint_state_bridge",
-            output="screen",
-            parameters=[{"joint_names": joint_names}],
-        )
-    ]
 
 
 def generate_launch_description():
@@ -58,6 +32,7 @@ def generate_launch_description():
                             )
                         ),
                         launch_arguments={
+                            "enable_joint_bridge": "true",
                             "spawn_x": LaunchConfiguration("start_x"),
                             "spawn_y": LaunchConfiguration("start_y"),
                             "spawn_yaw": LaunchConfiguration("start_yaw"),
@@ -85,7 +60,6 @@ def generate_launch_description():
                             "start_yaw": LaunchConfiguration("start_yaw"),
                         }.items(),
                     ),
-                    OpaqueFunction(function=_joint_bridge),
                     Node(
                         package="ros_gz_sim",
                         executable="create",

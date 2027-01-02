@@ -1,4 +1,4 @@
-"""Launch the STL-based Nira model in Gazebo Harmonic."""
+"""Launch a Nira model in Gazebo with controllers and sensor bridges."""
 
 import os
 from ament_index_python.packages import get_package_share_directory
@@ -10,6 +10,7 @@ from launch.actions import (
     OpaqueFunction,
     RegisterEventHandler,
 )
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -17,6 +18,7 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 import xacro
+import yaml
 
 
 def _after_success(actions, stage):
@@ -36,8 +38,9 @@ def _after_success(actions, stage):
 def _launch_robot(context):
     description_share = get_package_share_directory("nira_description")
     gazebo_share = get_package_share_directory("nira_gazebo")
+    model = LaunchConfiguration("model", default="nira_mesh").perform(context)
     robot_description = xacro.process_file(
-        os.path.join(description_share, "urdf", "nira_mesh.urdf.xacro"),
+        os.path.join(description_share, "urdf", f"{model}.urdf.xacro"),
         mappings={"use_sim": "true"},
     ).toxml()
     gazebo = IncludeLaunchDescription(
@@ -47,13 +50,14 @@ def _launch_robot(context):
             )
         ),
         launch_arguments={
+            "on_exit_shutdown": "true",
             "gz_args": [
                 (
                     "-r "
                     if LaunchConfiguration("gui").perform(context) == "true"
-                    else "-r -s "
+                    else "-r -s --headless-rendering "
                 ),
-                os.path.join(gazebo_share, "worlds", "empty.sdf"),
+                LaunchConfiguration("world"),
             ]
         }.items(),
     )
@@ -69,7 +73,7 @@ def _launch_robot(context):
             "-topic",
             "robot_description",
             "-name",
-            "nira_mesh",
+            model,
             "-x",
             LaunchConfiguration("spawn_x"),
             "-y",
@@ -87,20 +91,31 @@ def _launch_robot(context):
         arguments=["joint_state_broadcaster"],
         output="screen",
     )
+    config = os.path.join(gazebo_share, "config", "nira", "joint_controllers.yaml")
+    with open(config) as stream:
+        joints = yaml.safe_load(stream)["forward_position_controller"]["ros__parameters"]["joints"]
+    joint_bridge = Node(
+        package="nira_gazebo",
+        executable="joint_state_bridge.py",
+        parameters=[{"joint_names": joints, "use_sim_time": True}],
+        condition=IfCondition(LaunchConfiguration("enable_joint_bridge")),
+    )
     position = Node(
         package="controller_manager",
         executable="spawner",
         arguments=[
             "forward_position_controller",
             "--param-file",
-            os.path.join(gazebo_share, "config", "nira", "joint_controllers.yaml"),
+            config,
         ],
         output="screen",
     )
     sensor_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
+        remappings=[("/lidar_scan", "/scan"), ("/imu/data", "/bno055/imu")],
         arguments=[
+            "/simulation/ground_truth@nav_msgs/msg/Odometry[gz.msgs.Odometry",
             "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
             "/lidar_scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
             "/imu/data@sensor_msgs/msg/Imu[gz.msgs.IMU",
@@ -128,6 +143,7 @@ def _launch_robot(context):
         rsp,
         spawn,
         sensor_bridge,
+        joint_bridge,
     ]
 
 
@@ -137,6 +153,10 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "gui", default_value="true", choices=["true", "false"]
             ),
+            DeclareLaunchArgument("enable_joint_bridge", default_value="false"),
+            DeclareLaunchArgument("model", default_value="nira_mesh", choices=["nira", "nira_mesh"]),
+            DeclareLaunchArgument("world", default_value=os.path.join(
+                get_package_share_directory("nira_gazebo"), "worlds", "empty.sdf")),
             DeclareLaunchArgument("spawn_x", default_value="-2.26"),
             DeclareLaunchArgument("spawn_y", default_value="-2.13"),
             DeclareLaunchArgument("spawn_yaw", default_value="0.0"),

@@ -3,12 +3,17 @@
 <package format="3">
   <name>nira_gazebo</name>
   <version>0.1.0</version>
-  <description>Gazebo Harmonic simulation for the Nira hexapod</description>
+  <description>Gazebo simulation for the Nira hexapod</description>
   <maintainer email="christian@todo.todo">Christian Stein</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>geometry_msgs</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
 
   <exec_depend>nira_viz</exec_depend>
   <exec_depend>nira_description</exec_depend>

@@ -99,7 +99,7 @@ wait for it, do not delete the lock file. Other users or jobs not using the wrap
 are not covered: inspect processes before starting, including their command lines.
 
 ```bash
-ps -eo user,pid,ppid,comm,args | rg 'colcon|cc1plus|ninja|ctest|pytest|[F]reeCAD|[g]z sim'
+ps -eo user,pid,ppid,comm,args | rg 'colcon|cc1plus|ninja|ctest|pytest|[F]reeCAD|[g]z sim|[g]z-sim-main'
 ```
 
 **Set both worker controls.** In the installed colcon-cmake version, setting only

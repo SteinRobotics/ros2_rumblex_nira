@@ -91,6 +91,14 @@
         <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
           <parameters>$(find nira_gazebo)/config/nira/joint_controllers.yaml</parameters>
         </plugin>
+        <!-- Independent physics feedback for comparing the supporting-foot estimate. -->
+        <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+          <odom_topic>/simulation/ground_truth</odom_topic>
+          <odom_frame>world</odom_frame>
+          <robot_base_frame>base_link</robot_base_frame>
+          <dimensions>3</dimensions>
+          <odom_publish_frequency>30</odom_publish_frequency>
+        </plugin>
       </gazebo>
       <xacro:nira_ros2_control/>
     </xacro:if>
